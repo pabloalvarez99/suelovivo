@@ -15,6 +15,7 @@ exactly the ones gate.yml starts.
   gate.py cargo PART -- ARGS                 one `cargo test ARGS`, noted as PART
   gate.py tap PART FILE                      the tests that passed in node --test's TAP output
   gate.py vitest FILE                        the tests that passed in vitest's JSON output, noted as web
+  gate.py unittest                           the Python tests of scripts/, noted as scripts-tests
   gate.py check                              the notes in $GATE_REPORT against gate-minimums.json
   gate.py jobs                               every job in $NEEDS (toJSON(needs)) succeeded
 
@@ -28,6 +29,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MINIMUMS = ROOT / "gate-minimums.json"
@@ -35,6 +37,8 @@ EXCEPTIONS = ROOT / "gate-exceptions.json"
 FILES = ROOT / "gate-files.json"
 PARTS = ROOT / "gate-parts.txt"
 WORKFLOW = ROOT / ".github" / "workflows" / "gate.yml"
+# Test files of every repository: they must have run whether or not gate-files.json names them.
+ALWAYS = ("scripts/**/test_*.py", "crates/**/tests/**/*.rs")
 
 
 def fail(wrong):
@@ -62,25 +66,56 @@ def skip_problems(part, skipped, count, allowed):
     return wrong
 
 
+def results(output):
+    """(passed, ignored) of each test binary: the last result line under its "running N tests".
+    A test can print a line that looks like one, but libtest prints its own after it."""
+    blocks = re.split(r"^running \d+ tests?$", output.replace("\r\n", "\n"), flags=re.M)[1:]
+    found = [re.findall(r"^test result: \w+\. (\d+) passed; \d+ failed(?:; (\d+) ignored)?", b, re.M)
+             for b in blocks]
+    return [(int(lines[-1][0]), int(lines[-1][1] or 0)) for lines in found if lines]
+
+
 def passed(output):
     """Tests that passed in the output of cargo test; ignored ones do not count."""
-    return sum(int(n) for n in re.findall(r"^test result: \w+\. (\d+) passed", output, re.M))
+    return sum(n for n, _ in results(output))
 
 
 def rust_skips(part, output, allowed):
     names = re.findall(r"^test (.+?) \.\.\. ignored", output, re.M)
-    count = sum(int(n) for n in re.findall(r"^test result: .*?; (\d+) ignored", output, re.M))
-    return skip_problems(part, names, count, allowed)
+    return skip_problems(part, names, sum(n for _, n in results(output)), allowed)
 
 
-def cargo_test(folder, part, args):
-    """(exit code, tests passed)."""
+def listed_tests(folder, args, *which):
+    """How many tests cargo lists for these arguments. Listing runs none, so none can forge it."""
+    harness = [] if "--" in args else ["--"]
+    out = subprocess.run(["cargo", "test", "--locked", *args, *harness, *which, "--list"], cwd=folder,
+                         check=True, stdout=subprocess.PIPE, text=True, encoding="utf-8").stdout
+    return len(re.findall(r"^.+: test$", out, re.M))
+
+
+def packages(folder):
+    out = subprocess.run(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"],
+                         cwd=folder, check=True, capture_output=True, text=True, encoding="utf-8").stdout
+    return json.loads(out)["packages"]
+
+
+def cargo_test(folder, part, args, report, package):
+    """(exit code, tests passed); the files under tests/ that cargo ran are noted."""
     run = subprocess.run(["cargo", "test", "--locked", *args], cwd=folder, stdout=subprocess.PIPE,
-                         text=True, encoding="utf-8")
+                         stderr=subprocess.PIPE, text=True, encoding="utf-8")
+    print(run.stderr, end="", file=sys.stderr, flush=True)
     print(run.stdout, end="", flush=True)
     if run.returncode:
         return run.returncode, 0
-    return fail(rust_skips(part, run.stdout, exceptions(part))), passed(run.stdout)
+    if fail(rust_skips(part, run.stdout, exceptions(part))):
+        return 1, 0
+    expected = listed_tests(folder, args) - listed_tests(folder, args, "--ignored")
+    if passed(run.stdout) != expected:
+        return fail([f"{part}: {passed(run.stdout)} passed by the output, {expected} listed to run"]), 0
+    home = pathlib.Path(package["manifest_path"]).parent
+    for name in re.findall(r"^\s*Running (tests[/\\]\S+\.rs) \(", run.stderr, re.M):
+        note(report, f"ran:{(home / name).resolve().relative_to(ROOT).as_posix()}", 1)
+    return 0, expected
 
 
 def has_code(source):
@@ -100,16 +135,12 @@ def rust(report, how="", which=""):
     # crates/terreno is a subtree with its own lock, outside the workspace.
     folders = [ROOT] + [d for d in [ROOT / "crates" / "terreno"] if (d / "Cargo.toml").is_file()]
     for folder in folders:
-        metadata = subprocess.run(
-            ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"],
-            cwd=folder, check=True, capture_output=True, text=True, encoding="utf-8",
-        ).stdout
-        for package in json.loads(metadata)["packages"]:
+        for package in packages(folder):
             name = package["name"]
             seen.add(name)
             if how and (name in chosen) != (how == "--only"):
                 continue
-            code, count = cargo_test(folder, f"rust:{name}", ["-p", name])
+            code, count = cargo_test(folder, f"rust:{name}", ["-p", name], report, package)
             if code:
                 return code
             if count == 0 and not has_code(pathlib.Path(package["manifest_path"]).parent):
@@ -121,9 +152,13 @@ def rust(report, how="", which=""):
 
 
 def cargo(report, part, dashes, *args):
-    if dashes != "--" or not args:
-        return fail([f"{part}: nothing to run"])
-    code, count = cargo_test(ROOT, part, list(args))
+    if dashes != "--" or "-p" not in args[:-1]:
+        return fail([f"{part}: name one package with -p"])
+    name = args[args.index("-p") + 1]
+    package = next((p for p in packages(ROOT) if p["name"] == name), None)
+    if not package:
+        return fail([f"{part}: there is no crate called {name}"])
+    code, count = cargo_test(ROOT, part, list(args), report, package)
     if not code:
         note(report, part, count)
     return code
@@ -131,10 +166,18 @@ def cargo(report, part, dashes, *args):
 
 def tap_problems(part, output, allowed):
     """(what is wrong, tests passed) in the TAP output of node --test."""
-    totals = {k: int(v) for k, v in re.findall(r"^# (pass|fail|cancelled|skipped|todo) (\d+)$", output, re.M)}
-    if set(totals) != {"pass", "fail", "cancelled", "skipped", "todo"}:
-        return [f"{part}: no summary in the test output"], 0
+    output = output.replace("\r\n", "\n")
+    keys = ["cancelled", "fail", "pass", "skipped", "todo"]
+    found = re.findall(r"^# (pass|fail|cancelled|skipped|todo) (\d+)$", output, re.M)
+    # One summary, at the end: a test that prints such lines must not add to it or replace it.
+    at_end = re.search(r"^(?:# (?:pass|fail|cancelled|skipped|todo) \d+(?:\n|\Z)){5}(?:# duration_ms [\d.]+)?\s*\Z",
+                       output, re.M)
+    if sorted(k for k, _ in found) != keys or not at_end:
+        return [f"{part}: no single summary at the end of the test output"], 0
+    totals = {k: int(v) for k, v in found}
     wrong = [f"{part}: {totals[k]} {k}" for k in ("fail", "cancelled") if totals[k]]
+    wrong += [f"{part}: {line}" for line in re.findall(r"^not ok \d+ - .*$", output, re.M)
+              if not re.search(r" # (?:SKIP|TODO)", line)]
     names = re.findall(r"^\s*(?:not )?ok \d+ - (.*?) # (?:SKIP|TODO)", output, re.M)
     wrong += skip_problems(part, names, totals["skipped"] + totals["todo"], allowed)
     return wrong, totals["pass"]
@@ -170,6 +213,30 @@ def vitest(report, output):
         ran = pathlib.Path(suite["name"]).resolve()
         if ran.is_relative_to(ROOT):
             note(report, f"ran:{ran.relative_to(ROOT).as_posix()}", 1)
+    return 0
+
+
+def test_cases(suite):
+    for one in suite:
+        yield from test_cases(one) if isinstance(one, unittest.TestSuite) else [one]
+
+
+def unit_tests(report):
+    scripts = ROOT / "scripts"
+    sys.dont_write_bytecode = True
+    suite = unittest.defaultTestLoader.discover(str(scripts), "test_*.py")
+    files = {getattr(sys.modules.get(type(t).__module__), "__file__", None) for t in test_cases(suite)}
+    result = unittest.TextTestRunner(stream=sys.stdout).run(suite)
+    skipped = [t.id() for t, _ in result.skipped + result.expectedFailures]
+    wrong = [] if result.wasSuccessful() else ["scripts-tests: a test failed"]
+    wrong += skip_problems("scripts-tests", skipped, len(skipped), exceptions("scripts-tests"))
+    if fail(wrong):
+        return 1
+    note(report, "scripts-tests", result.testsRun - len(skipped))
+    for name in sorted(f for f in files if f):
+        path = pathlib.Path(name).resolve()
+        if path.is_relative_to(scripts):
+            note(report, f"ran:{path.relative_to(ROOT).as_posix()}", 1)
     return 0
 
 
@@ -211,10 +278,11 @@ def file_problems(root, patterns, ran, allowed):
     if not patterns:
         return ["gate-files.json names no files"]
     wrong, found = [], set()
-    for pattern in patterns:
+    for pattern in [*patterns, *ALWAYS]:
         matches = {p.relative_to(root).as_posix() for p in root.glob(pattern)
-                   if p.is_file() and not {"node_modules", "dist"} & set(p.relative_to(root).parts)}
-        if not matches:
+                   if p.is_file() and p.name != "mod.rs"
+                   and not {"node_modules", "dist", "target"} & set(p.relative_to(root).parts)}
+        if not matches and pattern in patterns:
             wrong.append(f"gate-files.json: nothing matches {pattern}")
         found |= matches
     wrong += [f"{name}: no part ran it" for name in sorted(found - ran)
@@ -230,12 +298,28 @@ def part_problems(listed, workflow):
     started = [p.strip() for jobs in re.findall(r"\bpart: ([^,}\n]+)", workflow) for p in jobs.split("+")]
     if not listed:
         return ["gate-parts.txt names no part"]
-    return ([f"part '{p}': in gate-parts.txt, but no job of gate.yml runs it" for p in listed if p not in started]
+    twice = sorted({p for names in (listed, started) for p in names if names.count(p) > 1})
+    return ([f"part '{p}': there twice" for p in twice]
+            + [f"part '{p}': in gate-parts.txt, but no job of gate.yml runs it" for p in listed if p not in started]
             + [f"part '{p}': run by gate.yml, but not in gate-parts.txt" for p in started if p not in listed])
 
 
+def load(path, wrong, empty):
+    """A gate file; a key written twice would silently replace the first, so it is wrong."""
+    def pairs(items):
+        keys = [k for k, _ in items]
+        wrong.extend(f"{path.name}: {k!r} is there twice" for k in sorted(set(keys)) if keys.count(k) > 1)
+        return dict(items)
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=pairs) if path.is_file() else empty
+
+
 def check(report):
-    minimums = json.loads(MINIMUMS.read_text(encoding="utf-8"))
+    wrong = []
+    minimums = load(MINIMUMS, wrong, {})
+    allowed = load(EXCEPTIONS, wrong, {})
+    patterns = load(FILES, wrong, [])
+    wrong += [f"gate-exceptions.json: there is no part called {part!r}" for part in allowed
+              if part != "files" and part not in minimums]
     noted = report.read_text(encoding="utf-8").splitlines()
     # Two parts may run the same file, so these are a set and have no minimum.
     ran = {line.split("\t")[0][4:] for line in noted if line.startswith("ran:")}
@@ -243,9 +327,8 @@ def check(report):
     for line in lines:
         part, count = line.split("\t")
         print(f"gate: {part}: {count} passed, minimum {minimums.get(part, 'none')}")
-    wrong = problems(minimums, lines)
-    patterns = json.loads(FILES.read_text(encoding="utf-8")) if FILES.is_file() else []
-    wrong += file_problems(ROOT, patterns, ran, exceptions("files"))
+    wrong += problems(minimums, lines)
+    wrong += file_problems(ROOT, patterns, ran, allowed.get("files", {}))
     listed = PARTS.read_text(encoding="utf-8").split("\n") if PARTS.is_file() else []
     workflow = WORKFLOW.read_text(encoding="utf-8") if WORKFLOW.is_file() else ""
     wrong += part_problems([p.strip() for p in listed if p.strip()], workflow)
@@ -259,6 +342,7 @@ def main(argv):
         return jobs()
     commands = {"rust": (rust, lambda n: n in (0, 2)), "cargo": (cargo, lambda n: n >= 3),
                 "tap": (tap, lambda n: n == 2), "vitest": (vitest, lambda n: n == 1),
+                "unittest": (unit_tests, lambda n: n == 0),
                 "check": (check, lambda n: n == 0)}
     command, takes = commands.get(argv[0] if argv else "", (None, None))
     if not command or not takes(len(argv) - 1) or not os.environ.get("GATE_REPORT"):

@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 
+import gate
 from gate import file_problems, not_green, part_problems, passed, problems, rust_skips, tap_problems, vitest_problems
 
 
@@ -37,7 +38,8 @@ class Gate(unittest.TestCase):
             self.assertTrue(problems(minimums, lines), (minimums, lines))
 
     def test_ignored_tests_do_not_count(self):
-        self.assertEqual(passed("test result: ok. 3 passed; 0 failed; 2 ignored\ntest result: ok. 1 passed; 0 failed\n"), 4)
+        self.assertEqual(passed("running 5 tests\ntest result: ok. 3 passed; 0 failed; 2 ignored\n"
+                                "running 1 test\ntest result: ok. 1 passed; 0 failed\n"), 4)
 
     def test_every_group_has_its_own_minimum(self):
         minimums = {f"p/{g}": 35 for g in "abcd"}
@@ -108,11 +110,70 @@ class Gate(unittest.TestCase):
             self.assertTrue(tap_problems("web", output, allowed)[0], (output, allowed))
 
     def test_an_ignored_rust_test_needs_a_written_reason(self):
-        output = "test a ... ignored, slow\ntest result: ok. 3 passed; 0 failed; 1 ignored; 0 measured\n"
+        output = ("running 4 tests\ntest a ... ignored, slow\n"
+                  "test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured\n")
         self.assertEqual(rust_skips("rust:x", output, {"a": "why"}), [])
         self.assertTrue(rust_skips("rust:x", output, {}))
-        self.assertTrue(rust_skips("rust:x", "test result: ok. 3 passed; 0 failed; 1 ignored; 0", {}))
+        self.assertTrue(rust_skips("rust:x", "running 4 tests\ntest result: ok. 3 passed; 0 failed; 1 ignored; 0", {}))
         self.assertTrue(rust_skips("rust:x", "", {"a": "gone"}))
+
+    def test_a_test_file_needs_no_pattern_to_be_missed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            ran = {"web/scripts/ok.mjs"}
+            (root / "web/scripts").mkdir(parents=True)
+            (root / "web/scripts/ok.mjs").write_text("")
+            for name in ["web/scripts/sub/unrun.mjs", "scripts/test_unrun.py", "crates/demo/tests/unrun.rs"]:
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text("")
+                self.assertEqual(file_problems(root, ["web/scripts/**/*.mjs"], ran, {}), [f"{name}: no part ran it"])
+                (root / name).unlink()
+
+    def test_a_second_summary_is_red(self):
+        summary = "# pass {}\n# fail {}\n# cancelled 0\n# skipped 0\n# todo 0\n"
+        output = "not ok 1 - breaks\n" + summary.format(0, 1) + summary.format(99, 0)
+        self.assertTrue(tap_problems("web", output, {})[0])
+        self.assertTrue(tap_problems("web", "not ok 1 - breaks\n" + summary.format(1, 0), {})[0])
+
+    def test_printed_lines_after_the_summary_are_red(self):
+        output = "ok 1 - a\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# pass 99\n"
+        self.assertTrue(tap_problems("web", output, {})[0])
+
+    def test_a_summary_with_crlf_is_read(self):
+        output = "ok 1 - a\r\n# pass 1\r\n# fail 0\r\n# cancelled 0\r\n# skipped 0\r\n# todo 0\r\n"
+        self.assertEqual(tap_problems("web", output, {}), ([], 1))
+
+    def test_a_printed_result_line_does_not_count(self):
+        output = ("running 1 test\ntest fake ... ok\n"
+                  "test result: ok. 99 passed; 0 failed; 0 ignored; 0 measured\n"
+                  "test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured\n"
+                  "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured\n")
+        self.assertEqual(passed(output), 1)
+
+    def test_a_key_written_twice_or_an_exception_of_no_part_is_red(self):
+        names = ["ROOT", "MINIMUMS", "EXCEPTIONS", "FILES", "PARTS", "WORKFLOW"]
+        good = ['{"web": 1}', "{}", '["a.txt"]', "web\n", "part: web\n"]
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            (root / "a.txt").write_text("")
+            (root / "report").write_text("web\t1\nran:a.txt\t1\n")
+            old = [getattr(gate, n) for n in names]
+            try:
+                for wrong, minimums, excepted in [(0, good[0], good[1]), (1, '{"web": 30, "web": 1}', good[1]),
+                                                  (1, good[0], '{"no-such-part": {"x": "why"}}')]:
+                    paths = [root]
+                    for name, text in zip(names[1:], [minimums, excepted, *good[2:]]):
+                        (root / name).write_text(text)
+                        paths.append(root / name)
+                    for name, path in zip(names, paths):
+                        setattr(gate, name, path)
+                    self.assertEqual(gate.check(root / "report"), wrong, (minimums, excepted))
+            finally:
+                for name, value in zip(names, old):
+                    setattr(gate, name, value)
+
+    def test_a_part_named_twice_is_red(self):
+        self.assertTrue(part_problems(["rust", "rust"], "part: rust + rust\n"))
 
     def test_a_job_that_failed_or_was_skipped_is_not_green(self):
         self.assertEqual(not_green({"ci": {"result": "success"}}), [])

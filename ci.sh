@@ -42,7 +42,7 @@ rust() {
   cargo fmt --all --check
   cargo clippy --locked --workspace --all-targets -- -D warnings
   # The gate's own tests, then every crate not listed above, crates/terreno included.
-  python3 -B -m unittest discover -s scripts -p 'test_*.py'
+  ./scripts/gate.py unittest
   ./scripts/gate.py rust --except "$not_in_rust"
   # The series from images is too slow without optimisation.
   ./scripts/gate.py cargo chain-release -- --release -p suelovivo-timeseries --test chain
