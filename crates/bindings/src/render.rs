@@ -117,7 +117,9 @@ impl Grid {
                     _ => [60.0 + 160.0 * light; 3],
                 };
                 out.extend(rgb.map(|v| v.round().clamp(0.0, 255.0) as u8));
-                out.push(255);
+                // Outside the radar footprint there is nothing to draw.
+                let inside = self.value(Layer::Height, x, y).is_some();
+                out.push(if inside { 255 } else { 0 });
             }
         }
         out

@@ -11,3 +11,9 @@ workspace = true
 
 [lib]
 crate-type = ["cdylib", "rlib"]
+
+# Only for the example that builds the demo scene, and its tests.
+[dev-dependencies]
+suelovivo-interferometry = { path = "../interferometry" }
+suelovivo-synth = { path = "../synth" }
+suelovivo-types = { path = "../types" }

@@ -22,9 +22,14 @@ let failed = false;
 const number = (v: number, digits = 0) =>
   v.toLocaleString(lang === "es" ? "es-CL" : "en", { maximumFractionDigits: digits, minimumFractionDigits: digits });
 
+/** Movement towards or away from the satellite that makes one full ring. */
+const ringMm = () => number(((manifest?.wavelength_m ?? 0) * 1000) / 2, 1);
+
 function readingText(r: Reading): string {
   const t = TEXT[lang];
+  if (!Number.isFinite(r.height)) return t.outside;
   if (!(r.coherence >= MIN_COHERENCE)) return t.noise;
+  if (manifest && !manifest.layers.los) return t.ringsOnly(ringMm());
   if (!Number.isFinite(r.los) || !Number.isFinite(r.sigma)) return t.noValue;
   const margin = number(Math.ceil(2 * r.sigma));
   if (Math.abs(r.los) < 2 * r.sigma) return t.still(margin);
@@ -44,13 +49,14 @@ function paint(): void {
 
   el("status").textContent = failed ? t.failed : manifest ? "" : t.loading;
   el("reading").textContent = reading ? readingText(reading) : t.tap;
-  el("margin-note").hidden = !reading;
+  el("margin-note").hidden = !reading || !manifest?.layers.los;
+  el("view").hidden = !manifest?.layers.los;
   el("legend").dataset["mode"] = mode;
   if (!manifest) return;
   el("title").textContent = manifest.title[lang];
   el("synthetic").hidden = manifest.kind !== "synthetic";
   el("key").textContent =
-    mode === "rings" ? t.ringsKey(number((manifest.wavelength_m * 1000) / 2, 1)) : t.mmKey(number(rangeMm));
+    mode === "rings" ? t.ringsKey(ringMm()) : t.mmKey(number(rangeMm));
   el("key-order").hidden = mode !== "rings";
   el("when").textContent = manifest.dates.length
     ? manifest.dates.map((d) => `${d.slice(0, 16).replace("T", " ")} UTC`).join(" → ")

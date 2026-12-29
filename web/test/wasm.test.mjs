@@ -13,7 +13,9 @@ const size = manifest.width * manifest.height;
 
 assert.equal(wasm.init(manifest.width, manifest.height, manifest.pixel_m), 1);
 for (const [index, name] of order.entries()) {
-  const bytes = gunzipSync(read(`data/demo/${manifest.layers[name].file}.gz`));
+  const layer = manifest.layers[name];
+  if (!layer) continue;
+  const bytes = gunzipSync(read(`data/demo/${layer.file}.gz`));
   const pointer = wasm.layer_buffer(index);
   new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
 }
@@ -23,25 +25,24 @@ test("the demo says it is invented and claims no validation", () => {
   assert.equal(manifest.validation, "none");
 });
 
-test("wrapped phase agrees with displacement at every pixel", () => {
-  const k = (4 * Math.PI) / (manifest.wavelength_m * 1000);
-  for (let y = 0; y < manifest.height; y += 7) {
-    for (let x = 0; x < manifest.width; x += 7) {
-      const difference = wasm.value(0, x, y) + k * wasm.value(1, x, y);
-      const turns = difference / (2 * Math.PI);
-      // Rounding: 0.05 mm of displacement is 0.012 rad.
-      assert.ok(Math.abs(turns - Math.round(turns)) * 2 * Math.PI < 0.013, `${x},${y}`);
-    }
-  }
+// The chain's accuracy is asserted where the scene is built (demo_scene.rs).
+test("the demo carries phase but claims no millimetres", () => {
+  assert.equal(manifest.layers.los, undefined);
+  assert.equal(manifest.layers.sigma, undefined);
+  assert.ok(Number.isNaN(wasm.value(1, manifest.width >> 1, manifest.height >> 1)));
 });
 
-test("renders one opaque pixel per cell, differently in each mode", () => {
+test("draws the footprint opaque and leaves the outside transparent", () => {
   // Pointer first: rendering can grow the memory and replace its buffer.
-  const image = (mode) => {
-    const pointer = wasm.render(mode);
-    return Buffer.from(wasm.memory.buffer, pointer, size * 4).toString("base64");
-  };
-  assert.notEqual(image(0), image(1));
+  const pointer = wasm.render(0);
+  const rgba = new Uint8Array(wasm.memory.buffer, pointer, size * 4);
+  let opaque = 0;
+  for (let i = 0; i < size; i++) {
+    const inside = !Number.isNaN(wasm.value(4, i % manifest.width, Math.floor(i / manifest.width)));
+    assert.equal(rgba[4 * i + 3], inside ? 255 : 0, `${i}`);
+    opaque += inside;
+  }
+  assert.ok(opaque > size / 2);
 });
 
 test("out of range and bad sizes are refused", () => {
