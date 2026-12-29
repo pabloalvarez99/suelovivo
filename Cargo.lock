@@ -75,6 +75,8 @@ name = "suelovivo-timeseries"
 version = "0.1.0"
 dependencies = [
  "libm",
+ "suelovivo-interferometry",
+ "suelovivo-synth",
  "suelovivo-types",
 ]
 
