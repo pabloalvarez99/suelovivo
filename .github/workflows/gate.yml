@@ -12,9 +12,29 @@ concurrency:
 env:
   CARGO_INCREMENTAL: 0
 jobs:
+  # Main only: a commit that already has a green gate, from its branch, is not run a second time.
+  # A query that fails answers no, so everything runs; a job that fails leaves gate red.
+  seen:
+    name: seen
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      green: ${{ steps.ask.outputs.green }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: ask
+        run: ./scripts/gate.py seen
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
   # The parts of ci.sh, side by side; none waits for another. Short ones share a job, joined by +.
   ci:
     name: ${{ matrix.id }}
+    needs: [seen]
+    if: ${{ !cancelled() && needs.seen.result != 'failure' && needs.seen.outputs.green != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -53,7 +73,7 @@ jobs:
   # The one check main asks for. It always runs: on GitHub a skipped check counts as green.
   gate:
     if: ${{ always() }}
-    needs: [ci]
+    needs: [seen, ci]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -62,10 +82,12 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.seen.outputs.green != 'true'
         with:
           pattern: gate-report-*
           path: reports
       - run: cat reports/*/gate-report.txt > reports/all.txt && ./scripts/gate.py check
+        if: needs.seen.outputs.green != 'true'
         env:
           GATE_REPORT: reports/all.txt
       # The gate's own code is a copy of abrigo's at the commit written in scripts/gate-source;
@@ -73,6 +95,10 @@ jobs:
       - run: |
           sha=$(cat scripts/gate-source)
           [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "::error::scripts/gate-source must hold one full commit SHA of abrigo"; exit 1; }
+          git clone -q --bare --single-branch --branch main --filter=blob:none https://github.com/pabloalvarez99/abrigo "$RUNNER_TEMP/abrigo" ||
+            { echo "::error::could not fetch abrigo main, so scripts/gate-source cannot be checked"; exit 1; }
+          git -C "$RUNNER_TEMP/abrigo" merge-base --is-ancestor "$sha" main ||
+            { echo "::error::scripts/gate-source $sha is not a commit of abrigo main"; exit 1; }
           for file in scripts/gate.py scripts/test_gate.py web/scripts/gate.mjs; do
             [ "$file" = web/scripts/gate.mjs ] && [ ! -f "$file" ] && continue
             curl -fsSL --retry 3 -o "$RUNNER_TEMP/original" "https://raw.githubusercontent.com/pabloalvarez99/abrigo/$sha/$file" ||

@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 import gate
-from gate import file_problems, not_green, part_problems, passed, problems, rust_skips, tap_problems, vitest_problems
+from gate import file_problems, green_before, not_green, part_problems, passed, problems, rust_skips, tap_problems, vitest_problems
 
 
 def run(*args):
@@ -174,6 +174,34 @@ class Gate(unittest.TestCase):
 
     def test_a_part_named_twice_is_red(self):
         self.assertTrue(part_problems(["rust", "rust"], "part: rust + rust\n"))
+
+    def test_only_a_finished_green_gate_of_github_actions_is_reused(self):
+        def run(conclusion="success", status="completed", name="gate", app=15368):
+            return {"name": name, "status": status, "conclusion": conclusion, "app": {"id": app}}
+        self.assertTrue(green_before([run(), run(status="in_progress", conclusion=None)]))
+        for runs in [[], [run("failure")], [run(), run("cancelled")], [run("skipped")], [run(app=1)],
+                     [run(name="other")], [run(status="in_progress", conclusion=None)]]:
+            self.assertFalse(green_before(runs), runs)
+
+    def test_ci_may_be_skipped_only_for_a_commit_already_green(self):
+        def needs(seen, ci, green=None):
+            return {"seen": {"result": seen, "outputs": {} if green is None else {"green": green}},
+                    "ci": {"result": ci}}
+        for good in [needs("skipped", "success"), needs("success", "success", "false"),
+                     needs("success", "skipped", "true")]:
+            self.assertEqual(not_green(good), [], good)
+        for bad in [needs("skipped", "skipped"), needs("success", "skipped", "false"), needs("success", "skipped"),
+                    needs("failure", "skipped", "true"), needs("failure", "success"), needs("success", "failure", "true")]:
+            self.assertTrue(not_green(bad), bad)
+
+    def test_a_query_that_fails_runs_everything(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = pathlib.Path(folder) / "out"
+            env = {**os.environ, "GITHUB_API_URL": "http://127.0.0.1:9", "GITHUB_REPOSITORY": "a/b",
+                   "GITHUB_SHA": "0" * 40, "GITHUB_TOKEN": "none", "GITHUB_OUTPUT": str(output)}
+            done = subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name("gate.py")), "seen"],
+                                  env=env, capture_output=True, text=True, timeout=60)
+            self.assertEqual((done.returncode, output.read_text()), (0, "green=false\n"))
 
     def test_a_job_that_failed_or_was_skipped_is_not_green(self):
         self.assertEqual(not_green({"ci": {"result": "success"}}), [])
