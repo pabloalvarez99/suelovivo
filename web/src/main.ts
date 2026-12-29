@@ -17,7 +17,7 @@ let manifest: Manifest | undefined;
 let rangeMm = 0;
 let point: { x: number; y: number } | undefined;
 let reading: Reading | undefined;
-let failed = false;
+let failed: "failed" | "refused" | undefined;
 
 const number = (v: number, digits = 0) =>
   v.toLocaleString(lang === "es" ? "es-CL" : "en", { maximumFractionDigits: digits, minimumFractionDigits: digits });
@@ -47,7 +47,7 @@ function paint(): void {
   el("view").setAttribute("aria-label", t.view);
   for (const m of ["rings", "mm"] as const) el(`mode-${m}`).setAttribute("aria-pressed", String(m === mode));
 
-  el("status").textContent = failed ? t.failed : manifest ? "" : t.loading;
+  el("status").textContent = failed ? t[failed] : manifest ? "" : t.loading;
   el("reading").textContent = reading ? readingText(reading) : t.tap;
   el("margin-note").hidden = !reading || !manifest?.layers.los;
   el("view").hidden = !manifest?.layers.los;
@@ -62,6 +62,16 @@ function paint(): void {
     ? manifest.dates.map((d) => `${d.slice(0, 16).replace("T", " ")} UTC`).join(" → ")
     : t.noDates;
   el("sources").textContent = manifest.attribution.length ? manifest.attribution.join(" · ") : t.inventedSource;
+  if (manifest.kind === "observed") el("sources").textContent += ` · ${t.validated}`;
+  el("how-text").hidden = manifest.kind !== "synthetic";
+
+  // Maps are north-up: a round length no longer than a quarter of the width.
+  const span = manifest.width * manifest.pixel_m;
+  const decade = 10 ** Math.floor(Math.log10(span / 4));
+  const length = decade * ([5, 2, 1].find((k) => k * decade <= span / 4) ?? 1);
+  el("scale").hidden = false;
+  el("scale-bar").style.width = `${(length / span) * 100}%`;
+  el("scale-label").textContent = length >= 1000 ? `${number(length / 1000)} km` : `${number(length)} m`;
 }
 
 function select(x: number, y: number): void {
@@ -81,6 +91,8 @@ worker.addEventListener("message", (event: MessageEvent<Response>) => {
   if (message.type === "scene") {
     manifest = message.manifest;
     rangeMm = message.rangeMm;
+    // The mode may have been changed while the scene was loading.
+    post({ type: "mode", mode });
   } else if (message.type === "pixels") {
     canvas.width = message.width;
     canvas.height = message.height;
@@ -90,12 +102,12 @@ worker.addEventListener("message", (event: MessageEvent<Response>) => {
     reading = message.reading;
   } else {
     console.error(message.message);
-    failed = true;
+    failed = message.type === "refused" ? "refused" : "failed";
   }
   paint();
 });
 worker.addEventListener("error", () => {
-  failed = true;
+  failed = "failed";
   paint();
 });
 

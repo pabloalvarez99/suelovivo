@@ -2,13 +2,17 @@
 
 How much the ground under your city is moving, measured from orbit.
 
-Early development. The viewer works; it currently shows an **invented** scene,
-not a measurement of any real place. Processing of Sentinel-1 data is not done yet.
+Early development. The viewer works; it currently shows a **simulation**, not a
+measurement of any real place: a synthetic radar pair over invented ground,
+processed by the same chain a real Sentinel-1 pair would take. No downloaded
+image has been processed yet.
 
 ## What the viewer shows
 
-- Wrapped phase (rings) or line-of-sight displacement in millimetres, over shaded relief.
-- At any point, the value with a 2-sigma margin, or a plain statement that it cannot be measured.
+- Wrapped phase (rings) over shaded relief, north up, with a scale bar.
+- Line-of-sight millimetres with a 2-sigma margin once a scene carries them (phase
+  unwrapping is not done yet); otherwise it says so.
+- It refuses to draw a real observation that lacks GPS validation and a geologist's review.
 - Spanish and English, light and dark, keyboard access, offline after the first visit.
 - No accounts, cookies or tracking.
 
@@ -41,9 +45,12 @@ Areas much above 1024 cells a side will need tiles.
 
 ## Layout
 
-- `crates/bindings`: scene format, renderer, WebAssembly interface, demo scene.
+- `crates/sar`, `crates/synth`: Sentinel-1 reading, and synthetic pairs with known truth.
+- `crates/interferometry`, `crates/timeseries`: coregistration to geocoding, and time series.
+- `crates/bindings`: scene format, renderer, WebAssembly interface; its
+  `demo_scene` example builds the page's scene and fails if the chain does not
+  recover the simulated phase.
 - `web`: the page. It uses no runtime dependencies.
-- Other crates under `crates/` are still empty.
 
 Data sources and their terms: [DATA.md](DATA.md).
 

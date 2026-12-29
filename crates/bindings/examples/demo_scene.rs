@@ -112,7 +112,7 @@ fn residual(image: &Interferogram, truth: &suelovivo_synth::Truth) -> f64 {
         .zip(&image.coherence.data)
         .enumerate()
     {
-        if !(coherence > 0.3) {
+        if coherence.is_nan() || coherence <= 0.3 {
             continue;
         }
         let (x, y) = (k % image.phase.width, k / image.phase.width);

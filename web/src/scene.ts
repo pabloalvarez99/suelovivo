@@ -33,4 +33,5 @@ export type Response =
   | { type: "scene"; manifest: Manifest; rangeMm: number }
   | { type: "pixels"; width: number; height: number; rgba: ArrayBuffer }
   | { type: "reading"; x: number; y: number; reading: Reading }
+  | { type: "refused"; message: string }
   | { type: "error"; message: string };

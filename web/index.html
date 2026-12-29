@@ -30,6 +30,7 @@
           <canvas id="map" width="400" height="400" tabindex="0" role="application"></canvas>
           <div id="marker" hidden></div>
         </div>
+        <p id="scale" hidden><span id="scale-bar" aria-hidden="true"></span> <span id="scale-label"></span> <span class="north">↑ N</span></p>
         <p id="status" role="status"></p>
         <noscript><p>Esta página necesita JavaScript para dibujar el mapa.</p></noscript>
       </figure>
@@ -57,7 +58,7 @@
         </p>
         <details>
           <summary data-t="how">Cómo se hizo</summary>
-          <p data-t="howText"></p>
+          <p id="how-text" data-t="howText"></p>
           <p><a href="https://github.com/pabloalvarez99/suelovivo" data-t="code">Código abierto (MIT)</a></p>
         </details>
       </section>

@@ -1,3 +1,4 @@
+import { refusal } from "./gate";
 import { LAYERS, type Manifest, type Mode, type Request, type Response } from "./scene";
 
 interface Exports {
@@ -20,12 +21,16 @@ async function get(url: URL): Promise<globalThis.Response> {
   return response;
 }
 
-async function load(url: string): Promise<void> {
+async function load(url: string): Promise<boolean> {
   const base = new URL(url);
   const bytes = await (await get(new URL("../../suelovivo.wasm", base))).arrayBuffer();
   wasm = (await WebAssembly.instantiate(bytes)).instance.exports as unknown as Exports;
   manifest = (await (await get(base)).json()) as Manifest;
-  if (manifest.version !== 1) throw new Error("unknown scene version");
+  const reason = refusal(manifest);
+  if (reason) {
+    send({ type: "refused", message: reason });
+    return false;
+  }
   if (!wasm.init(manifest.width, manifest.height, manifest.pixel_m)) throw new Error("bad scene size");
   await Promise.all(
     LAYERS.map(async (name, index) => {
@@ -47,6 +52,7 @@ async function load(url: string): Promise<void> {
     }),
   );
   send({ type: "scene", manifest, rangeMm: wasm.range_mm() });
+  return true;
 }
 
 function draw(mode: Mode): void {
@@ -60,8 +66,7 @@ addEventListener("message", (event: MessageEvent<Request>) => {
   const request = event.data;
   const run = async () => {
     if (request.type === "load") {
-      await load(request.url);
-      draw(request.mode);
+      if (await load(request.url)) draw(request.mode);
     } else if (request.type === "mode") {
       draw(request.mode);
     } else {

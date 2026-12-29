@@ -31,6 +31,8 @@ const es = {
   how: "Cómo se hizo",
   howText: "Un programa inventa un terreno, lo hincha con una fuente de presión a 2,5 km de profundidad (modelo de Mogi, 1958) y simula las dos imágenes que tomaría un radar como el de Sentinel-1, con ruido y atmósfera. Luego se procesan igual que se procesarían imágenes reales: alinear, restar el relieve, comparar y poner en el mapa. El radar mira inclinado, así que cada anillo mezcla subida y movimiento hacia los lados. Los colores no traen margen: la atmósfera por sí sola puede correrlos algunos milímetros.",
   code: "Código abierto (MIT)",
+  refused: "Este mapa no se muestra: le falta validación o no se puede leer con seguridad.",
+  validated: "Validado con GPS y revisado por geología.",
   other: "English",
 };
 
@@ -65,6 +67,8 @@ const en: typeof es = {
   how: "How it was made",
   howText: "A program invents some terrain, inflates it with a pressure source 2.5 km deep (Mogi model, 1958) and simulates the two images a radar like Sentinel-1 would take, with noise and atmosphere. They are then processed as real images would be: align, remove the relief, compare and put on the map. The radar looks at a slant, so each ring mixes uplift and sideways movement. The colours carry no margin: the atmosphere alone can shift them by a few millimetres.",
   code: "Open source (MIT)",
+  refused: "This map is not shown: it lacks validation or cannot be read safely.",
+  validated: "Checked against GPS and reviewed by a geologist.",
   other: "Español",
 };
 

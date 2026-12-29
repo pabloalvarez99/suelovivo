@@ -282,7 +282,19 @@ mod tests {
 
     #[test]
     fn a_scene_that_would_mislead_is_refused() {
-        let mut s = crate::demo::scene(4, 1);
+        let mut s = Scene {
+            id: "test".into(),
+            source: Source::Synthetic,
+            title_es: "Prueba".into(),
+            title_en: "Test".into(),
+            width: 2,
+            height: 2,
+            pixel_m: 100.0,
+            wavelength_m: 0.0555,
+            los_enu: [0.6, -0.1, 0.8],
+            attribution: Vec::new(),
+            layers: Layer::ALL.map(|l| (l, vec![0.5; 4])).to_vec(),
+        };
         assert_eq!(s.check(), Ok(()));
         s.source = Source::Observed {
             dates: ["2015-08-24T10:00:00Z".into(), "2015-09-17T10:00:00Z".into()],
