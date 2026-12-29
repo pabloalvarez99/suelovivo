@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 
-from gate import not_green, passed, problems, rust_skips, tap_problems, vitest_problems
+from gate import file_problems, not_green, part_problems, passed, problems, rust_skips, tap_problems, vitest_problems
 
 
 def run(*args):
@@ -74,6 +74,27 @@ class Gate(unittest.TestCase):
             done, report = run("vitest", str(output))
         self.assertNotEqual(done.returncode, 0)
         self.assertEqual(report, "")
+
+    def test_a_file_nobody_ran_is_red(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            for name in ["t/a.test.ts", "t/deep/b.test.ts", "node_modules/c.test.ts"]:
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text("")
+            both = {"t/a.test.ts", "t/deep/b.test.ts"}
+            self.assertEqual(file_problems(root, ["**/*.test.ts"], both, {}), [])
+            self.assertEqual(file_problems(root, ["**/*.test.ts"], {"t/a.test.ts"}, {"t/deep/b.test.ts": "why"}), [])
+            for patterns, ran, allowed in [([], both, {}), (["x/*.ts"], both, {}), (["**/*.test.ts"], {"t/a.test.ts"}, {}),
+                                           (["**/*.test.ts"], both, {"gone": "why"}),
+                                           (["**/*.test.ts"], both, {"t/a.test.ts": "why"})]:
+                self.assertTrue(file_problems(root, patterns, ran, allowed), (patterns, ran, allowed))
+
+    def test_the_listed_parts_are_the_ones_the_workflow_starts(self):
+        workflow = "- { id: a, part: a, cache: x }\n- { id: b-c, part: b c, cache: x }\nrun: ./ci.sh ${{ matrix.part }}"
+        self.assertEqual(part_problems(["a", "b c"], workflow), [])
+        self.assertEqual(part_problems(["a", "b c", "d"], "- { id: x, part: a + b c+d, cache: x }"), [])
+        for listed in [[], ["a"], ["a", "b c", "d"]]:
+            self.assertTrue(part_problems(listed, workflow), listed)
 
     def test_node_tests_must_all_run_and_pass(self):
         def tap(passed=3, failed=0, cancelled=0, skipped=0, todo=0, extra=""):

@@ -4,7 +4,12 @@ with gate-minimums.json. A part that did not run, has no minimum or ran nothing 
 
 This file, test_gate.py and web/scripts/gate.mjs are the same in every repository that uses them: the
 original is in pabloalvarez99/abrigo, and the others' `gate` job compares them byte for byte. What
-differs between repositories lives in gate-minimums.json, gate-exceptions.json, ci.sh and gate.yml.
+differs between repositories lives in gate-minimums.json, gate-exceptions.json, gate-files.json,
+gate-parts.txt, ci.sh and gate.yml.
+
+Hand-written lists rot, so `check` also holds them against what is there: every file matching a
+pattern of gate-files.json was noted as run ("ran:path<TAB>1"), and the parts in gate-parts.txt are
+exactly the ones gate.yml starts.
 
   gate.py rust [--only A,B | --except A,B]   cargo test, crate by crate (crates/terreno too, if there)
   gate.py cargo PART -- ARGS                 one `cargo test ARGS`, noted as PART
@@ -27,6 +32,9 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MINIMUMS = ROOT / "gate-minimums.json"
 EXCEPTIONS = ROOT / "gate-exceptions.json"
+FILES = ROOT / "gate-files.json"
+PARTS = ROOT / "gate-parts.txt"
+WORKFLOW = ROOT / ".github" / "workflows" / "gate.yml"
 
 
 def fail(wrong):
@@ -158,6 +166,10 @@ def vitest(report, output):
     if fail(vitest_problems(result, exceptions("web"))):
         return 1
     note(report, "web", result["numPassedTests"])
+    for suite in result.get("testResults", []):
+        ran = pathlib.Path(suite["name"]).resolve()
+        if ran.is_relative_to(ROOT):
+            note(report, f"ran:{ran.relative_to(ROOT).as_posix()}", 1)
     return 0
 
 
@@ -194,15 +206,51 @@ def problems(minimums, lines):
     return wrong
 
 
+def file_problems(root, patterns, ran, allowed):
+    """A test file or check script that no part ran must not pass for green."""
+    if not patterns:
+        return ["gate-files.json names no files"]
+    wrong, found = [], set()
+    for pattern in patterns:
+        matches = {p.relative_to(root).as_posix() for p in root.glob(pattern)
+                   if p.is_file() and not {"node_modules", "dist"} & set(p.relative_to(root).parts)}
+        if not matches:
+            wrong.append(f"gate-files.json: nothing matches {pattern}")
+        found |= matches
+    wrong += [f"{name}: no part ran it" for name in sorted(found - ran)
+              if not str(allowed.get(name, "")).strip()]
+    wrong += [f"{name}: excepted, but it ran or is not there" for name in sorted(allowed)
+              if name not in found or name in ran]
+    return wrong
+
+
+def part_problems(listed, workflow):
+    """The parts in gate-parts.txt are the ones the workflow starts, no more and no fewer. A job may
+    start several, joined by +."""
+    started = [p.strip() for jobs in re.findall(r"\bpart: ([^,}\n]+)", workflow) for p in jobs.split("+")]
+    if not listed:
+        return ["gate-parts.txt names no part"]
+    return ([f"part '{p}': in gate-parts.txt, but no job of gate.yml runs it" for p in listed if p not in started]
+            + [f"part '{p}': run by gate.yml, but not in gate-parts.txt" for p in started if p not in listed])
+
+
 def check(report):
     minimums = json.loads(MINIMUMS.read_text(encoding="utf-8"))
-    lines = report.read_text(encoding="utf-8").splitlines()
+    noted = report.read_text(encoding="utf-8").splitlines()
+    # Two parts may run the same file, so these are a set and have no minimum.
+    ran = {line.split("\t")[0][4:] for line in noted if line.startswith("ran:")}
+    lines = [line for line in noted if not line.startswith("ran:")]
     for line in lines:
         part, count = line.split("\t")
         print(f"gate: {part}: {count} passed, minimum {minimums.get(part, 'none')}")
     wrong = problems(minimums, lines)
+    patterns = json.loads(FILES.read_text(encoding="utf-8")) if FILES.is_file() else []
+    wrong += file_problems(ROOT, patterns, ran, exceptions("files"))
+    listed = PARTS.read_text(encoding="utf-8").split("\n") if PARTS.is_file() else []
+    workflow = WORKFLOW.read_text(encoding="utf-8") if WORKFLOW.is_file() else ""
+    wrong += part_problems([p.strip() for p in listed if p.strip()], workflow)
     if not wrong:
-        print(f"gate: {len(minimums)} parts ran")
+        print(f"gate: {len(minimums)} parts ran, {len(ran)} listed files among them")
     return fail(wrong)
 
 

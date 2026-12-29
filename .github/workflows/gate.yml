@@ -5,10 +5,14 @@ on:
   pull_request:
 permissions:
   contents: read
+# A new push to a branch cancels its older run; on main every commit gets its own run to the end.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 env:
   CARGO_INCREMENTAL: 0
 jobs:
-  # The parts of ci.sh, side by side; none waits for another.
+  # The parts of ci.sh, side by side; none waits for another. Short ones share a job, joined by +.
   ci:
     name: ${{ matrix.id }}
     strategy:
@@ -17,8 +21,7 @@ jobs:
         include:
           - { id: rust, part: rust, cache: rust }
           - { id: radar, part: radar, cache: radar }
-          - { id: illapel, part: illapel, cache: illapel }
-          - { id: determinism, part: determinism, cache: determinism }
+          - { id: illapel-determinism, part: illapel + determinism, cache: illapel }
           - { id: web, part: web, cache: web }
           - { id: browser, part: browser, cache: web }
     runs-on: ubuntu-latest
@@ -41,7 +44,7 @@ jobs:
       - run: |
           google-chrome --version
           echo "CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
-      - run: ./ci.sh ${{ matrix.part }}
+      - run: ./ci.sh "${{ matrix.part }}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: gate-report-${{ matrix.id }}

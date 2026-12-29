@@ -21,7 +21,8 @@ checked() {
   printf '%s\t1\n' "$part" >> "$GATE_REPORT"
 }
 
-# node --test, counted: $1 is the part, the rest are test files, relative to web/.
+# node --test, counted: $1 is the part, the rest are test files relative to web/. Each file is
+# noted as run, so that the gate sees one that no part takes.
 counted() {
   local part=$1 tap="$PWD/target/${1//\//-}.tap"
   shift
@@ -29,6 +30,12 @@ counted() {
   (cd web && node --test --test-reporter=spec --test-reporter-destination=stdout \
     --test-reporter=tap --test-reporter-destination="$tap" "$@")
   ./scripts/gate.py tap "$part" "$tap"
+  printf 'ran:web/%s\t1\n' "$@" >> "$GATE_REPORT"
+}
+
+# Every unit test file there is, whatever folder; the browser ones run apart.
+unit_files() {
+  (cd web && find test -name '*.test.*' -not -path 'test/browser/*' | sort)
 }
 
 rust() {
@@ -57,27 +64,40 @@ determinism() {
 
 web() {
   (cd web && npm ci --no-audit --no-fund && npm run lint && npm run prepare-data)
-  counted web 'test/*.test.mjs'
+  local files
+  mapfile -t files < <(unit_files)
+  counted web "${files[@]}"
 }
 
 browser() {
   (cd web && npm ci --no-audit --no-fund && npm run build)
-  counted web-browser 'test/browser/*.test.mjs'
+  local files
+  mapfile -t files < <(cd web && find test/browser -name '*.test.*' | sort)
+  counted web-browser "${files[@]}"
 }
 
-case "${1:-all}" in
-  all)
-    rust
-    radar
-    illapel
-    determinism
-    web
-    browser
-    ./scripts/gate.py check
-    ;;
-  rust | radar | illapel | determinism | web | browser) "$1" ;;
-  *)
-    echo "ci: unknown part: $1" >&2
-    exit 1
-    ;;
-esac
+# gate-parts.txt is the one list of parts: a whole run takes them all, and the gate
+# fails unless gate.yml starts exactly those.
+mapfile -t parts < gate-parts.txt
+
+run() {
+  case "$1" in
+    rust | radar | illapel | determinism | web | browser) "$1" ;;
+    *)
+      echo "ci: unknown part: $1" >&2
+      exit 1
+      ;;
+  esac
+}
+
+if [ $# -eq 0 ]; then
+  for part in "${parts[@]}"; do run "$part"; done
+  ./scripts/gate.py check
+else
+  # A job of gate.yml may hold several parts, joined by +.
+  IFS=+ read -ra asked <<< "$*"
+  for part in "${asked[@]}"; do
+    read -ra words <<< "$part"
+    run "${words[*]}"
+  done
+fi
