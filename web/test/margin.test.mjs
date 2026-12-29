@@ -16,3 +16,15 @@ test("every other 95 on the page says it comes from a simulation", () => {
   assert.equal(lines.length, 6);
   for (const line of lines) assert.match(line, /simula/i, line.slice(0, 60));
 });
+
+test("no page writes a 95 of its own, outside the texts checked above", () => {
+  for (const name of ["index.html", "how.html"]) {
+    const html = readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
+    for (const line of html.split("\n").filter((l) => /\b95\b/.test(l))) assert.match(line, /simula/i, `${name}: ${line.trim().slice(0, 60)}`);
+  }
+});
+
+test("the 95 of how it was made names the two dates, not the yearly rate", () => {
+  assert.match(source, /howText: "En «Dos fechas», .*95 de cada 100/);
+  assert.match(source, /howText: "In “Two dates”, .*95 points in 100/);
+});
