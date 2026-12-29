@@ -195,7 +195,7 @@ const problem = (selector, anywhere = false, block = "") => `(() => {
 })()`;
 
 test("the list still covers every kind of protection", () => {
-  assert.deepEqual(guarded.texts.map((t) => t.kind).sort(), ["agency", "example-first", "limits", "nearby", "short", "simulation", "sudden", "sudden-example", "unvalidated", "wait-limits", "whom-to-ask"]);
+  assert.deepEqual(guarded.texts.map((t) => t.kind).sort(), ["agency", "example-first", "limits", "nearby", "season", "short", "simulation", "sudden", "sudden-example", "unvalidated", "wait-limits", "whom-to-ask"]);
   for (const name of ["SENAPRED", "SERNAGEOMIN"]) assert.ok(guarded.links.some((l) => l.name === name), name);
 });
 

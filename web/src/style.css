@@ -98,7 +98,7 @@ body { overflow-wrap: break-word; }
 header, .modes { flex-wrap: wrap; gap: 0.25rem; }
 figure { min-width: 0; }
 .intro p { margin: 0.4rem 0; }
-#limits, #sudden, #sudden-example, #unvalidated, .official { font-size: 0.95rem; }
+#limits, #season, #sudden, #sudden-example, #unvalidated, .official { font-size: 0.95rem; }
 /* Fixed columns: a wide font breaks a word instead of widening the page. */
 #wait { border-collapse: collapse; table-layout: fixed; width: 100%; font-size: 0.95rem; }
 #wait th, #wait td { text-align: left; font-weight: 400; padding: 0.3rem 0.5rem 0.3rem 0; border-bottom: 1px solid var(--soft); }
