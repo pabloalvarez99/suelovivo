@@ -136,3 +136,26 @@ from the edge itself, the phase of still ground, so this loses nothing there;
 that case was argued, not simulated. And real images lose coherence for many
 other reasons (vegetation, snow, water, works), none of them simulated: false
 alarms will be far more common than here.
+
+## Making the coherence warning face other causes
+
+Rule written and committed before the program. The detector is the one above,
+unchanged: a pixel is low below the 1st percentile of the still ground of its
+scene, and a disc warns with 4 low pixels.
+
+- 8 simulated pairs. Each cause is put at the centre of the scene and judged in
+  a disc there of radius 300 m (200 m for the 100 m bowls, as before).
+- Vegetation: the second pass keeps 0.7 or 0.4 of its likeness over a patch of
+  radius 150 or 600 m, fading out at its edge.
+- Rain: likeness 0.6 over the whole scene, or over a cell of radius 600 m.
+- Works: a square of 150 m side whose surface is new in the second pass.
+- Sharp blocks: a square of 300 m side whose phase moves by 0.25, 0.5, 1 or 2
+  cycles and nothing else changes.
+- Sinking: Gaussian bowls of radius 100 m, one or two cycles, alone, under rain
+  over the whole scene (0.6) and inside a patch of vegetation (600 m, 0.7).
+- A new surface is the speckle of an independent simulated scene, mixed in so
+  that the likeness is the number given.
+- The warning tells causes apart only if every kind of sinking warns in at least
+  80 % of scenes and every cause that is not sinking in at most 10 %. Otherwise
+  it may only say: "here the signal changed; it can be vegetation, rain or
+  works; look at the place".
