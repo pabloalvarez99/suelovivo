@@ -23,3 +23,16 @@ The machine was busy with other work (load average 16 to 20), so the times are
 upper bounds and the thread rows do not show how it scales. Peak memory grows
 with size, about 240 bytes per pixel: a full burst (about 1500 x 21000) would
 need roughly 7 GiB (extrapolated, not run).
+
+## Stacks for time series
+
+`Scene::stack` takes dates, the motion reached by each and their orbit
+positions, and makes images and truth one date at a time. The scatterers are the
+same on every date; water vapour, thermal noise and the changed part of the
+surface are drawn anew, with coherence
+`persistent + (1 - persistent) * exp(-interval / coherence_days)` between any
+two dates (times the thermal and baseline terms). `tests/stack.rs` checks that
+on the images, including between two dates that are not the reference.
+
+Each date has its own atmosphere, the first one included, so the difference
+between two dates has about 1.4 times the stated rms.
