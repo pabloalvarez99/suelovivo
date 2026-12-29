@@ -1,1 +1,322 @@
 //! Displacement time series with uncertainty.
+//!
+//! Small-baseline inversion (Berardino et al., IEEE TGRS 40, 2002) of unwrapped
+//! interferograms, made robust to unwrapping errors by reweighting. Input and
+//! output are line-of-sight displacement in metres, positive toward the
+//! satellite, relative to the first date and to whatever reference area the
+//! caller subtracted.
+
+mod linear;
+
+use suelovivo_types::Raster;
+
+/// Days in a Julian year.
+const YEAR: f64 = 365.25;
+/// Residual beyond which an observation starts to lose weight, m.
+const OUTLIER: f64 = 0.002;
+/// Residual that no noise explains, m: half a wavelength of C band is 28 mm.
+const REJECT: f64 = 0.010;
+const REWEIGHTINGS: usize = 20;
+
+/// An interferogram between two acquisition dates, `second` minus `first`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pair {
+    pub first: usize,
+    pub second: usize,
+}
+
+/// The acquisitions and the interferograms formed between them.
+#[derive(Clone, Debug)]
+pub struct Network {
+    /// Time of each acquisition in days, increasing.
+    pub days: Vec<f64>,
+    pub pairs: Vec<Pair>,
+}
+
+/// The history of one point.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PixelSeries {
+    /// One value per date, m. NaN for dates no usable interferogram ties to the
+    /// first one.
+    pub displacement: Vec<f64>,
+    /// Least-squares linear rate, m/year.
+    pub velocity: f64,
+    /// One standard error of the rate, m/year, from the scatter of the series
+    /// about the line. NaN with fewer than three dates. Atmosphere that is
+    /// correlated in time, and errors in the reference area, are not in it.
+    pub velocity_sigma: f64,
+    /// RMS disagreement between the interferograms and the series, m.
+    pub misfit: f64,
+}
+
+/// Weight of an observation of the given coherence, proportional to the inverse
+/// of its phase variance.
+pub fn coherence_weight(coherence: f64) -> f64 {
+    let g2 = (coherence * coherence).clamp(0.0, 0.99);
+    g2 / (1.0 - g2)
+}
+
+impl Network {
+    fn check(&self) {
+        assert!(
+            self.days.windows(2).all(|w| w[0] < w[1]),
+            "dates must increase"
+        );
+        assert!(
+            self.pairs
+                .iter()
+                .all(|p| p.first < p.second && p.second < self.days.len()),
+            "a pair goes from an earlier to a later date"
+        );
+    }
+
+    /// Solves one point. Observations with a non-finite value or a weight that
+    /// is not positive are ignored. `None` if nothing is tied to the first date.
+    pub fn invert(&self, observations: &[f64], weights: &[f64]) -> Option<PixelSeries> {
+        self.check();
+        assert_eq!(observations.len(), self.pairs.len());
+        assert_eq!(weights.len(), self.pairs.len());
+        let usable: Vec<usize> = (0..self.pairs.len())
+            .filter(|&k| observations[k].is_finite() && weights[k] > 0.0 && weights[k].is_finite())
+            .collect();
+        // Dates connected to the first one.
+        let mut tied = vec![false; self.days.len()];
+        *tied.first_mut()? = true;
+        loop {
+            let mut grew = false;
+            for &k in &usable {
+                let p = self.pairs[k];
+                if tied[p.first] != tied[p.second] {
+                    (tied[p.first], tied[p.second], grew) = (true, true, true);
+                }
+            }
+            if !grew {
+                break;
+            }
+        }
+        let mut column = vec![None; self.days.len()];
+        let mut unknowns = 0;
+        for date in 1..self.days.len() {
+            if tied[date] {
+                column[date] = Some(unknowns);
+                unknowns += 1;
+            }
+        }
+        if unknowns == 0 {
+            return None;
+        }
+        let used: Vec<usize> = usable
+            .into_iter()
+            .filter(|&k| tied[self.pairs[k].first])
+            .collect();
+        let mut robust: Vec<f64> = used.iter().map(|&k| weights[k]).collect();
+        let mut solution = vec![0.0; unknowns];
+        let mut residuals = vec![0.0; used.len()];
+        for pass in 0..REWEIGHTINGS {
+            let mut normal = vec![0.0; unknowns * unknowns];
+            let mut right = vec![0.0; unknowns];
+            for (&k, &w) in used.iter().zip(&robust) {
+                let p = self.pairs[k];
+                let ends = [(column[p.first], -1.0), (column[p.second], 1.0)];
+                for (i, a) in ends {
+                    let Some(i) = i else { continue };
+                    right[i] += w * a * observations[k];
+                    for (j, b) in ends {
+                        let Some(j) = j else { continue };
+                        normal[i * unknowns + j] += w * a * b;
+                    }
+                }
+            }
+            solution = linear::solve_positive(normal, right)?;
+            let at = |date: usize| column[date].map_or(0.0, |i| solution[i]);
+            for ((r, w), &k) in residuals.iter_mut().zip(&mut robust).zip(&used) {
+                let p = self.pairs[k];
+                *r = observations[k] - (at(p.second) - at(p.first));
+                // Huber weights first, to find the fit; then what is still far
+                // from it is all but removed, so that it stops pulling.
+                *w = if pass >= REWEIGHTINGS / 2 && r.abs() > REJECT {
+                    weights[k] * 1e-9
+                } else {
+                    weights[k] * (OUTLIER / r.abs()).min(1.0)
+                };
+            }
+        }
+        let displacement: Vec<f64> = (0..self.days.len())
+            .map(|date| match column[date] {
+                Some(i) => solution[i],
+                None if date == 0 => 0.0,
+                None => f64::NAN,
+            })
+            .collect();
+        let (velocity, velocity_sigma) = rate(&self.days, &displacement);
+        let misfit = (residuals.iter().map(|r| r * r).sum::<f64>() / used.len() as f64).sqrt();
+        Some(PixelSeries {
+            displacement,
+            velocity,
+            velocity_sigma,
+            misfit,
+        })
+    }
+}
+
+/// Slope per year and its standard error, over the finite values.
+fn rate(days: &[f64], values: &[f64]) -> (f64, f64) {
+    let points: Vec<(f64, f64)> = days
+        .iter()
+        .zip(values)
+        .filter(|(_, v)| v.is_finite())
+        .map(|(&t, &v)| (t / YEAR, v))
+        .collect();
+    let n = points.len() as f64;
+    let mean_t = points.iter().map(|p| p.0).sum::<f64>() / n;
+    let mean_v = points.iter().map(|p| p.1).sum::<f64>() / n;
+    let sxx: f64 = points.iter().map(|p| (p.0 - mean_t).powi(2)).sum();
+    let slope = points
+        .iter()
+        .map(|p| (p.0 - mean_t) * (p.1 - mean_v))
+        .sum::<f64>()
+        / sxx;
+    let scatter: f64 = points
+        .iter()
+        .map(|p| (p.1 - mean_v - slope * (p.0 - mean_t)).powi(2))
+        .sum();
+    let sigma = if points.len() < 3 {
+        f64::NAN
+    } else {
+        (scatter / (n - 2.0) / sxx).sqrt()
+    };
+    (slope, sigma)
+}
+
+/// Every pixel of a stack.
+pub struct Series {
+    /// One raster per date, m.
+    pub displacement: Vec<Raster<f32>>,
+    /// m/year.
+    pub velocity: Raster<f32>,
+    pub velocity_sigma: Raster<f32>,
+    pub misfit: Raster<f32>,
+}
+
+/// [`Network::invert`] over rasters: one of displacement and one of coherence
+/// per pair. NaN where a pixel cannot be solved.
+pub fn invert_stack(
+    network: &Network,
+    observations: &[Raster<f32>],
+    coherence: &[Raster<f32>],
+) -> Series {
+    assert_eq!(observations.len(), network.pairs.len());
+    assert_eq!(coherence.len(), network.pairs.len());
+    let (width, height) = observations.first().map_or((0, 0), |r| (r.width, r.height));
+    assert!(
+        observations
+            .iter()
+            .chain(coherence)
+            .all(|r| r.width == width && r.height == height),
+        "rasters of one stack share a size"
+    );
+    let blank = || Raster {
+        width,
+        height,
+        data: vec![f32::NAN; width * height],
+    };
+    let mut out = Series {
+        displacement: network.days.iter().map(|_| blank()).collect(),
+        velocity: blank(),
+        velocity_sigma: blank(),
+        misfit: blank(),
+    };
+    for k in 0..width * height {
+        let values: Vec<f64> = observations.iter().map(|r| f64::from(r.data[k])).collect();
+        let weights: Vec<f64> = coherence
+            .iter()
+            .map(|r| coherence_weight(f64::from(r.data[k])))
+            .collect();
+        let Some(pixel) = network.invert(&values, &weights) else {
+            continue;
+        };
+        for (raster, v) in out.displacement.iter_mut().zip(&pixel.displacement) {
+            raster.data[k] = *v as f32;
+        }
+        out.velocity.data[k] = pixel.velocity as f32;
+        out.velocity_sigma.data[k] = pixel.velocity_sigma as f32;
+        out.misfit.data[k] = pixel.misfit as f32;
+    }
+    out
+}
+
+/// For each pixel, the number of triplets of unwrapped interferograms whose
+/// phases (radians) fail to close by a whole cycle or more: the signature of an
+/// unwrapping error. Smaller misclosures are expected from multilooking.
+pub fn closure_errors(network: &Network, unwrapped: &[Raster<f32>]) -> Raster<u32> {
+    network.check();
+    assert_eq!(unwrapped.len(), network.pairs.len());
+    let (width, height) = unwrapped.first().map_or((0, 0), |r| (r.width, r.height));
+    let mut count = Raster::<u32>::new(width, height);
+    for (i, ab) in network.pairs.iter().enumerate() {
+        for (j, bc) in network.pairs.iter().enumerate() {
+            if ab.second != bc.first {
+                continue;
+            }
+            let closing = Pair {
+                first: ab.first,
+                second: bc.second,
+            };
+            let Some(k) = network.pairs.iter().position(|p| *p == closing) else {
+                continue;
+            };
+            for (p, out) in count.data.iter_mut().enumerate() {
+                let miss = unwrapped[i].data[p] + unwrapped[j].data[p] - unwrapped[k].data[p];
+                *out += u32::from(miss.abs() > std::f32::consts::PI);
+            }
+        }
+    }
+    count
+}
+
+/// A line-of-sight rate and the unit vector (east, north, up) toward the
+/// satellite that measured it.
+#[derive(Clone, Copy, Debug)]
+pub struct Look {
+    pub value: f64,
+    pub sigma: f64,
+    pub los: [f64; 3],
+}
+
+/// Vertical and east motion from two viewing directions.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Components {
+    pub up: f64,
+    pub up_sigma: f64,
+    pub east: f64,
+    pub east_sigma: f64,
+}
+
+/// Separates ascending and descending views, **assuming no north motion**:
+/// near-polar radar orbits are almost blind to it, so any that exists leaks
+/// into the result. `None` if the two views are too alike.
+pub fn decompose(a: Look, b: Look) -> Option<Components> {
+    let det = a.los[0] * b.los[2] - b.los[0] * a.los[2];
+    if det.abs() < 0.1 {
+        return None;
+    }
+    // Rows of the inverse of [[east, up], [east, up]].
+    let east = [b.los[2] / det, -a.los[2] / det];
+    let up = [-b.los[0] / det, a.los[0] / det];
+    let combine = |w: [f64; 2]| {
+        (
+            w[0] * a.value + w[1] * b.value,
+            libm::hypot(w[0] * a.sigma, w[1] * b.sigma),
+        )
+    };
+    let ((east, east_sigma), (up, up_sigma)) = (combine(east), combine(up));
+    Some(Components {
+        up,
+        up_sigma,
+        east,
+        east_sigma,
+    })
+}
+
+#[cfg(test)]
+mod tests;
