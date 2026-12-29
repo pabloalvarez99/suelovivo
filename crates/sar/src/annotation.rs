@@ -209,6 +209,9 @@ impl Annotation {
             steering_rate: self.steering_rate,
             fm_rate: nearest(&self.fm_rates)?,
             doppler_centroid: nearest(&self.doppler_centroids)?,
+            mid_time: middle,
+            mid_range_time: self.slant_range_time
+                + 0.5 * (self.samples_per_burst as f64 - 1.0) / self.range_sampling_rate,
         };
         Ok((geometry, tops))
     }

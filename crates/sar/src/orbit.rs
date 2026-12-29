@@ -27,6 +27,13 @@ pub(crate) fn check(vectors: &[StateVector]) -> Result<()> {
     if vectors.len() < 4 {
         return Err(Error::format("an orbit needs at least four state vectors"));
     }
+    let finite = |v: &StateVector| {
+        let mut values = v.position.iter().chain(&v.velocity).chain([&v.time]);
+        values.all(|x| x.is_finite())
+    };
+    if !vectors.iter().all(finite) {
+        return Err(Error::format("orbit values must be finite"));
+    }
     if vectors.windows(2).any(|w| w[0].time >= w[1].time) {
         return Err(Error::format("orbit times do not increase"));
     }
@@ -110,6 +117,9 @@ mod tests {
                 assert!((got.velocity[a] - want.velocity[a]).abs() < 1e-6, "{t}");
             }
         }
+        let mut broken = vectors.clone();
+        broken[3].time = f64::NAN;
+        assert!(check(&broken).is_err());
         assert!(interpolate(&vectors, -1.0).is_none());
         assert!(interpolate(&vectors, 291.0).is_none());
     }

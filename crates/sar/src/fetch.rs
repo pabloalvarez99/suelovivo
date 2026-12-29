@@ -84,8 +84,13 @@ fn parse_csv(text: &str) -> Result<Vec<BurstRecord>> {
         column("URL")?,
     ];
     let mut records = lines
-        .filter(|row| row.len() == header.len())
+        .filter(|row| row.iter().any(|f| !f.is_empty()))
         .map(|row| {
+            if row.len() != header.len() {
+                return Err(Error::format(
+                    "catalogue row has the wrong number of fields",
+                ));
+            }
             let field = |i: usize| row[columns[i]].clone();
             let bad = || Error::format("catalogue row has a bad number");
             Ok(BurstRecord {
@@ -161,7 +166,10 @@ pub fn download(url: &str, cache: &Path) -> Result<PathBuf> {
         return Ok(target);
     }
     fs::create_dir_all(cache)?;
-    let partial = target.with_extension("part");
+    // Appended, not substituted: `2.tiff` and `2.xml` must not share it.
+    let mut partial = target.clone().into_os_string();
+    partial.push(".part");
+    let partial = PathBuf::from(partial);
     let cookies = cache.join(".cookies");
     let output = curl()
         .arg("--netrc-optional")
@@ -273,5 +281,7 @@ mod tests {
         assert_eq!(records[0].burst_index, 2);
         assert_eq!(records[0].metadata_url(), "https://x/VV/2.xml");
         assert!(parse_csv("<html>").is_err());
+        let cut = format!("{csv}\"18\",\"broken\n");
+        assert!(parse_csv(&cut).is_err());
     }
 }
