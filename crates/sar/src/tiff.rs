@@ -8,7 +8,10 @@ use std::{
 
 use suelovivo_types::{Complex32, Raster, Slc};
 
-use crate::{Error, Result, annotation::Annotation};
+use crate::{
+    Error, Result,
+    annotation::{Annotation, Burst},
+};
 
 struct Layout {
     width: usize,
@@ -153,8 +156,8 @@ pub fn read(path: &Path, first: usize, lines: usize) -> Result<Raster<Complex32>
 }
 
 /// Reads burst `index` from a measurement TIFF: either a single burst, as ASF
-/// serves them, or a whole swath. Lines flagged invalid come out as zeros, as
-/// the processor wrote them.
+/// serves them, or a whole swath. Samples the annotation flags as invalid are
+/// set to exactly zero, which means "no data" downstream.
 pub fn read_burst(path: &Path, annotation: &Annotation, index: usize) -> Result<Slc> {
     let (geometry, tops) = annotation.burst(index)?;
     let mut file = File::open(path)?;
@@ -164,11 +167,31 @@ pub fn read_burst(path: &Path, annotation: &Annotation, index: usize) -> Result<
     }
     let lines = annotation.lines_per_burst;
     let first = if t.height == lines { 0 } else { index * lines };
+    let mut samples = read_rows(&mut file, &t, first, lines)?;
+    mask_invalid(&mut samples, &annotation.bursts[index])?;
     Ok(Slc {
-        samples: read_rows(&mut file, &t, first, lines)?,
+        samples,
         geometry,
         tops: Some(tops),
     })
+}
+
+fn mask_invalid(image: &mut Raster<Complex32>, burst: &Burst) -> Result<()> {
+    if burst.first_valid.len() != image.height || burst.last_valid.len() != image.height {
+        return Err(Error::format("validity table does not match the burst"));
+    }
+    let width = image.width;
+    let rows = image.data.chunks_mut(width);
+    for (row, (&first, &last)) in rows.zip(burst.first_valid.iter().zip(&burst.last_valid)) {
+        // A negative entry marks a line with nothing valid.
+        let valid = match (usize::try_from(first), usize::try_from(last)) {
+            (Ok(a), Ok(b)) if a <= b && a < width => a..(b + 1).min(width),
+            _ => 0..0,
+        };
+        row[..valid.start].fill(Complex32::default());
+        row[valid.end..].fill(Complex32::default());
+    }
+    Ok(())
 }
 
 /// Writes a complex float TIFF in a single strip.
@@ -231,6 +254,25 @@ mod tests {
         assert_eq!(read(&path, 2, 1).unwrap().data, image.data[6..9]);
         assert!(read(&path, 3, 2).is_err());
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn zeroes_what_the_annotation_calls_invalid() {
+        let mut image = Raster {
+            width: 4,
+            height: 3,
+            data: vec![Complex32::new(1.0, 1.0); 12],
+        };
+        let mut burst = Burst {
+            azimuth_time: 0.0,
+            first_valid: vec![-1, 1, 0],
+            last_valid: vec![-1, 2, 9],
+        };
+        mask_invalid(&mut image, &burst).unwrap();
+        let kept: Vec<u8> = image.data.iter().map(|s| u8::from(s.re != 0.0)).collect();
+        assert_eq!(kept, [0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1]);
+        burst.first_valid.pop();
+        assert!(mask_invalid(&mut image, &burst).is_err());
     }
 
     /// The layout ESA uses: `CInt16`, several strips, strip table out of line.

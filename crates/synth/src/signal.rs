@@ -67,7 +67,7 @@ impl Sweep {
         let fc = self.tops.doppler_centroid.at(tau);
         let beam_centre =
             |tau: f64| -self.tops.doppler_centroid.at(tau) / self.tops.fm_rate.at(tau);
-        let reference = beam_centre(tau) - beam_centre(self.near_tau);
+        let reference = beam_centre(tau) - beam_centre(self.tops.mid_range_time);
         fc + kt * ((line - self.middle_line) * self.line_interval - reference)
     }
 }

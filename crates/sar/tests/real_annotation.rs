@@ -22,6 +22,12 @@ fn reads_the_burst_parameters() {
     assert!(
         (-2400.0..-1700.0).contains(&tops.fm_rate.at(geometry.near_range * 2.0 / SPEED_OF_LIGHT))
     );
+    // Middle of a 1501-line burst, and the centre column of 21632.
+    assert!(
+        (tops.mid_time - geometry.first_line_time - 750.0 * geometry.line_interval).abs() < 1e-7
+    );
+    let centre = (geometry.near_range + 10_815.5 * geometry.range_spacing) * 2.0 / SPEED_OF_LIGHT;
+    assert!((tops.mid_range_time - centre).abs() < 1e-12);
     assert!(a.burst(2).is_err());
 }
 

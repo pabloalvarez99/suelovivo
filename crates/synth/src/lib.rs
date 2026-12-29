@@ -284,8 +284,8 @@ impl Scene {
         }
     }
 
-    fn tops(&self, near_range: f64) -> TopsBurst {
-        let tau0 = 2.0 * near_range / SPEED_OF_LIGHT;
+    fn tops(&self, g: &RadarGeometry, mid_range: f64) -> TopsBurst {
+        let tau0 = 2.0 * g.near_range / SPEED_OF_LIGHT;
         TopsBurst {
             steering_rate: STEERING_DEG.to_radians(),
             fm_rate: RangePolynomial {
@@ -296,6 +296,8 @@ impl Scene {
                 tau0,
                 c: [-1.793_6, 3_565.0, -3.326e6],
             },
+            mid_time: g.first_line_time + (self.lines - 1) as f64 / 2.0 * g.line_interval,
+            mid_range_time: 2.0 * mid_range / SPEED_OF_LIGHT,
         }
     }
 
@@ -430,9 +432,10 @@ impl Scene {
             let mut secondary = reference.clone();
             secondary.first_line_time += self.grid_shift.0 * LINE_INTERVAL;
             secondary.near_range += self.grid_shift.1 * l.spacing;
-            let tops = self.tops(reference.near_range);
+            // Both images share the range reference of the reference swath.
             for (which, grid, orbit) in [(0, &reference, l.orbit), (1, &secondary, l.second_orbit)]
             {
+                let tops = self.tops(grid, l.range);
                 let reach = REACH as f64;
                 let mut targets: Vec<Target> = scatterers
                     .iter()
@@ -471,6 +474,9 @@ impl Scene {
                 if which == 1 {
                     geometry.first_line_time += self.timing_error * LINE_INTERVAL;
                 }
+                // The declared middle of the burst follows the declared start.
+                let mut tops = tops;
+                tops.mid_time += geometry.first_line_time - grid.first_line_time;
                 geometry.orbit = (-6..=6)
                     .map(|k| orbit.state(l.time + 10.0 * f64::from(k)))
                     .collect();
