@@ -14,6 +14,7 @@ mod geometry;
 mod math;
 mod model;
 mod signal;
+mod stack;
 
 use suelovivo_types::{
     Dem, RadarGeometry, RangePolynomial, Raster, SPEED_OF_LIGHT, Slc, TopsBurst,
@@ -27,6 +28,7 @@ use crate::{
 };
 
 pub use crate::model::{Atmosphere, Deformation};
+pub use crate::stack::{Acquisition, History, Stack};
 
 /// Sentinel-1 IW1 values, from a real annotation.
 const RADAR_FREQUENCY: f64 = 5.405_000_454_334_35e9;
@@ -207,6 +209,7 @@ pub(crate) fn parallel_rows<T: Send>(
     });
 }
 
+#[derive(Clone, Copy)]
 struct Layout {
     orbit: Orbit,
     second_orbit: Orbit,
@@ -216,6 +219,17 @@ struct Layout {
     spacing: f64,
     wavelength: f64,
     look_angle: f64,
+    /// Unit vector across the track and the line of sight.
+    across: V3,
+}
+
+impl Layout {
+    fn orbit_across(&self, metres: f64) -> Orbit {
+        Orbit {
+            offset: scale(self.across, metres),
+            ..self.orbit
+        }
+    }
 }
 
 impl Scene {
@@ -258,6 +272,7 @@ impl Scene {
             ..orbit
         };
         Layout {
+            across,
             orbit,
             second_orbit,
             time,
@@ -413,13 +428,8 @@ impl Scene {
             screen.as_ref().map_or(0.0, |s| s.at(e, n))
         };
         let scatterers = self.scatterers(&l, &dem, &delay);
-        let noise_power = self.snr_db.map_or(0.0, |db| {
-            self.density
-                * signal::response_energy(AZIMUTH_BANDWIDTH * LINE_INTERVAL)
-                * signal::response_energy(RANGE_BANDWIDTH / RANGE_SAMPLING)
-                / libm::pow(10.0, db / 10.0)
-        });
-        let coherence = self.expected_coherence(&l);
+        let coherence =
+            self.expected_coherence(&l, self.temporal_coherence, self.perpendicular_baseline);
 
         let mut pair = Pair {
             reference: Vec::new(),
@@ -435,79 +445,123 @@ impl Scene {
             // Both images share the range reference of the reference swath.
             for (which, grid, orbit) in [(0, &reference, l.orbit), (1, &secondary, l.second_orbit)]
             {
-                let tops = self.tops(grid, l.range);
-                let reach = REACH as f64;
-                let mut targets: Vec<Target> = scatterers
-                    .iter()
-                    .filter_map(|s| {
-                        let (time, range, a) = s.seen[which];
-                        let line = (time - grid.first_line_time) / grid.line_interval;
-                        let sample = (range - grid.near_range) / grid.range_spacing;
-                        // A burst only hears what its own beam swept: scatterers
-                        // beyond its edges do not leak in.
-                        let inside = line > -reach
-                            && line < self.lines as f64 + reach
-                            && sample > -reach
-                            && sample < self.samples as f64 + reach;
-                        inside.then_some(Target {
-                            line,
-                            sample,
-                            re: a.0,
-                            im: a.1,
-                        })
-                    })
-                    .collect();
-                let samples = signal::focus(
-                    &mut targets,
-                    self.samples,
-                    self.lines,
-                    (
-                        AZIMUTH_BANDWIDTH * LINE_INTERVAL,
-                        RANGE_BANDWIDTH / RANGE_SAMPLING,
-                    ),
-                    self.sweep(grid, tops),
-                    noise_power,
-                    (self.seed, 10 + (burst * 2 + which) as u64),
-                    self.threads,
+                let image = self.image(
+                    &l,
+                    (grid, orbit),
+                    scatterers.iter().map(|s| s.seen[which]),
+                    10 + (burst * 2 + which) as u64,
+                    if which == 1 { self.timing_error } else { 0.0 },
                 );
-                let mut geometry = grid.clone();
-                if which == 1 {
-                    geometry.first_line_time += self.timing_error * LINE_INTERVAL;
-                }
-                // The declared middle of the burst follows the declared start.
-                let mut tops = tops;
-                tops.mid_time += geometry.first_line_time - grid.first_line_time;
-                geometry.orbit = (-6..=6)
-                    .map(|k| orbit.state(l.time + 10.0 * f64::from(k)))
-                    .collect();
-                let image = Slc {
-                    samples,
-                    geometry,
-                    tops: self.tops.then_some(tops),
-                };
                 if which == 0 {
                     pair.reference.push(image);
                 } else {
                     pair.secondary.push(image);
                 }
             }
+            let grids = (&reference, &secondary);
             pair.truth
-                .push(self.truth(&l, &pair.dem, &delay, (&reference, &secondary), coherence));
+                .push(self.truth(&l, &pair.dem, &delay, grids, 1.0, coherence));
         }
         pair
     }
 
+    /// One burst as seen from `orbit` on `grid`: azimuth time, slant range and
+    /// amplitude of every scatterer give the samples; the metadata states a
+    /// start time `timing_error` lines off.
+    fn image(
+        &self,
+        l: &Layout,
+        (grid, orbit): (&RadarGeometry, Orbit),
+        seen: impl Iterator<Item = (f64, f64, (f64, f64))>,
+        stream: u64,
+        timing_error: f64,
+    ) -> Slc {
+        let noise_power = self.snr_db.map_or(0.0, |db| {
+            self.density
+                * signal::response_energy(AZIMUTH_BANDWIDTH * LINE_INTERVAL)
+                * signal::response_energy(RANGE_BANDWIDTH / RANGE_SAMPLING)
+                / libm::pow(10.0, db / 10.0)
+        });
+        let tops = self.tops(grid, l.range);
+        let reach = REACH as f64;
+        let mut targets: Vec<Target> = seen
+            .filter_map(|(time, range, a)| {
+                let line = (time - grid.first_line_time) / grid.line_interval;
+                let sample = (range - grid.near_range) / grid.range_spacing;
+                // A burst only hears what its own beam swept: scatterers
+                // beyond its edges do not leak in.
+                let inside = line > -reach
+                    && line < self.lines as f64 + reach
+                    && sample > -reach
+                    && sample < self.samples as f64 + reach;
+                inside.then_some(Target {
+                    line,
+                    sample,
+                    re: a.0,
+                    im: a.1,
+                })
+            })
+            .collect();
+        let samples = signal::focus(
+            &mut targets,
+            self.samples,
+            self.lines,
+            (
+                AZIMUTH_BANDWIDTH * LINE_INTERVAL,
+                RANGE_BANDWIDTH / RANGE_SAMPLING,
+            ),
+            self.sweep(grid, tops),
+            noise_power,
+            (self.seed, stream),
+            self.threads,
+        );
+        let mut geometry = grid.clone();
+        geometry.first_line_time += timing_error * LINE_INTERVAL;
+        // The declared middle of the burst follows the declared start.
+        let mut tops = tops;
+        tops.mid_time += geometry.first_line_time - grid.first_line_time;
+        geometry.orbit = (-6..=6)
+            .map(|k| orbit.state(l.time + 10.0 * f64::from(k)))
+            .collect();
+        Slc {
+            samples,
+            geometry,
+            tops: self.tops.then_some(tops),
+        }
+    }
+
     /// Temporal, thermal and baseline decorrelation of distributed scatterers.
-    fn expected_coherence(&self, l: &Layout) -> f32 {
+    fn expected_coherence(&self, l: &Layout, temporal: f64, baseline: f64) -> f32 {
         let thermal = self.snr_db.map_or(1.0, |db| {
             let snr = libm::pow(10.0, db / 10.0);
             snr / (1.0 + snr)
         });
         // Spectral shift between the two views of flat ground.
-        let shift = RADAR_FREQUENCY * self.perpendicular_baseline.abs()
-            / (l.range * libm::tan(self.incidence.to_radians()));
+        let shift =
+            RADAR_FREQUENCY * baseline.abs() / (l.range * libm::tan(self.incidence.to_radians()));
         let spatial = (1.0 - shift / RANGE_BANDWIDTH).max(0.0);
-        (self.temporal_coherence * thermal * spatial) as f32
+        (temporal * thermal * spatial) as f32
+    }
+
+    fn lattice(&self, l: &Layout, widest_baseline: f64) -> Lattice {
+        let first = self.burst(l, 0);
+        let last = self.burst(l, self.bursts - 1);
+        // A lattice over the whole swath, jittered inside each cell, so that
+        // overlapping bursts see the same ground.
+        let cell = 1.0 / libm::sqrt(self.density);
+        let margin = 2.0 * REACH as f64
+            + self.grid_shift.0.abs().max(self.grid_shift.1.abs())
+            + widest_baseline.abs() / 10.0;
+        let span = (last.first_line_time - first.first_line_time) / LINE_INTERVAL;
+        Lattice {
+            rows: ((span + self.lines as f64 + 2.0 * margin) / cell).ceil() as usize,
+            columns: ((self.samples as f64 + 2.0 * margin) / cell).ceil() as usize,
+            cell,
+            margin,
+            first_time: first.first_line_time,
+            near_range: first.near_range,
+            spacing: l.spacing,
+        }
     }
 
     fn scatterers(
@@ -516,17 +570,8 @@ impl Scene {
         dem: &Dem,
         delay: &(impl Fn(f64, f64) -> f64 + Sync),
     ) -> Vec<Scatterer> {
-        let first = self.burst(l, 0);
-        let last = self.burst(l, self.bursts - 1);
-        // A lattice over the whole swath, jittered inside each cell, so that
-        // overlapping bursts see the same ground.
-        let cell = 1.0 / libm::sqrt(self.density);
-        let margin = 2.0 * REACH as f64
-            + self.grid_shift.0.abs().max(self.grid_shift.1.abs())
-            + self.perpendicular_baseline.abs() / 10.0;
-        let span = (last.first_line_time - first.first_line_time) / LINE_INTERVAL;
-        let rows = ((span + self.lines as f64 + 2.0 * margin) / cell).ceil() as usize;
-        let columns = ((self.samples as f64 + 2.0 * margin) / cell).ceil() as usize;
+        let lattice = self.lattice(l, self.perpendicular_baseline);
+        let Lattice { rows, columns, .. } = lattice;
         let empty = Scatterer {
             seen: [(0.0, 0.0, (0.0, 0.0)); 2],
         };
@@ -538,10 +583,7 @@ impl Scene {
             let mut angle = l.look_angle;
             for (j, out) in row.iter_mut().enumerate() {
                 let mut r = Random::new(self.seed, 1, (i * columns + j) as u64);
-                let line = (i as f64 + r.uniform()) * cell - margin;
-                let sample = (j as f64 + r.uniform()) * cell - margin;
-                let time = first.first_line_time + line * LINE_INTERVAL;
-                let range = first.near_range + sample * l.spacing;
+                let (time, range) = lattice.place(&mut r, i, j);
                 let (ground, converged) = l.orbit.ground(time, range, dem, angle);
                 angle = converged;
                 let (lat, lon, _) = math::to_geodetic(ground);
@@ -572,6 +614,7 @@ impl Scene {
         dem: &Dem,
         delay: &(impl Fn(f64, f64) -> f64 + Sync),
         (reference, secondary): (&RadarGeometry, &RadarGeometry),
+        progress: f64,
         coherence: f32,
     ) -> Truth {
         #[derive(Clone, Copy, Default)]
@@ -599,7 +642,7 @@ impl Scene {
                 angle = converged;
                 let (lat, lon, height) = math::to_geodetic(ground);
                 let (_, still) = l.second_orbit.zero_doppler(ground, time);
-                let moved = add(ground, self.motion(lat, lon));
+                let moved = add(ground, scale(self.motion(lat, lon), progress));
                 let (time2, range2) = l.second_orbit.zero_doppler(moved, time);
                 let look = unit(sub(l.orbit.state(time).position, ground));
                 let axes = math::enu(lat, lon);
@@ -644,4 +687,28 @@ impl Scene {
 #[derive(Clone, Copy)]
 struct Scatterer {
     seen: [(f64, f64, (f64, f64)); 2],
+}
+
+/// Jittered grid of scatterer positions in radar coordinates.
+#[derive(Clone, Copy)]
+struct Lattice {
+    rows: usize,
+    columns: usize,
+    cell: f64,
+    margin: f64,
+    first_time: f64,
+    near_range: f64,
+    spacing: f64,
+}
+
+impl Lattice {
+    /// Azimuth time and slant range of the scatterer of cell (`i`, `j`).
+    fn place(&self, r: &mut Random, i: usize, j: usize) -> (f64, f64) {
+        let line = (i as f64 + r.uniform()) * self.cell - self.margin;
+        let sample = (j as f64 + r.uniform()) * self.cell - self.margin;
+        (
+            self.first_time + line * LINE_INTERVAL,
+            self.near_range + sample * self.spacing,
+        )
+    }
 }
