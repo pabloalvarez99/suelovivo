@@ -40,3 +40,91 @@ them was tuned on their results.
   of the centre (never less than 150 m) are low.
 - False alarms: the same count in a disc of the same size over still ground, and
   in scenes where nothing sank.
+
+## Results
+
+Simulations only; 2 threads. None of this is a bound for real images.
+
+### Steps that are not whole cycles
+
+`cargo run --release -p suelovivo-timeseries --example sudden -- 4`, a sharp block, 8 dates, phase only.
+
+| cycles | real | air rms, mm | shown, median | shown, 5-95 % | wrong direction |
+|---|---|---|---|---|---|
+| 0.3 | 8.3 | 0 | 8.3 | 7.2 to 9.4 | 0 % |
+| 0.3 | 8.3 | 3 | 8.3 | 5.0 to 11.8 | 0 % |
+| 0.5 | 13.9 | 0 | 13.5 | -0.7 to 15.0 | 13 % |
+| 0.5 | 13.9 | 3 | 8.3 | -2.6 to 16.5 | 23 % |
+| 0.7 | 19.4 | 0 | -8.3 | -9.4 to -7.2 | 100 % |
+| 0.7 | 19.4 | 3 | -8.3 | -11.7 to -4.8 | 100 % |
+| 1.3 | 36.1 | 0 | 8.3 | 7.2 to 9.4 | 0 % |
+| 1.3 | 36.1 | 3 | 8.3 | 5.0 to 11.8 | 0 % |
+| 1.5 | 41.6 | 0 | 13.5 | -0.7 to 15.0 | 13 % |
+| 1.5 | 41.6 | 3 | 8.3 | -2.6 to 16.5 | 23 % |
+| 1.7 | 47.1 | 0 | -8.3 | -9.4 to -7.2 | 100 % |
+| 1.7 | 47.1 | 3 | -8.3 | -11.7 to -4.8 | 100 % |
+| 2.4 | 66.6 | 0 | 11.1 | 10.0 to 12.2 | 0 % |
+| 2.4 | 66.6 | 3 | 11.1 | 7.7 to 14.6 | 0 % |
+
+Beyond half a cycle (13.9 mm) a sudden sharp step shows as something else:
+never more than about 15 mm in these runs, whether the ground dropped 36 or
+67 mm, and at 0.7 and 1.7 cycles it shows as **uplift**. "It can look much
+smaller than it was" is true, and it can also look like it moved the other way.
+A step under half a cycle comes out right.
+
+### A second orbit
+
+Same command, rules above.
+
+| cycles seen by A | B, degrees | air rms, mm | read as still by A | of those, discovered | false alarms |
+|---|---|---|---|---|---|
+| 1 | 43 | 0 | 100 % | 49.2 % | 0.04 % |
+| 1 | 43 | 3 | 98 % | 1.4 % | 1.16 % |
+| 1 | 43 | 6 | 97 % | 0.8 % | 1.61 % |
+| 1 | 38 | 0 | 100 % | 1.6 % | 0.04 % |
+| 1 | 38 | 3 | 98 % | 0.5 % | 1.05 % |
+| 1 | 38 | 6 | 97 % | 0.6 % | 1.52 % |
+| 1 | 33 | 0 | 100 % | 0.0 % | 0.04 % |
+| 1 | 33 | 3 | 98 % | 0.6 % | 1.02 % |
+| 1 | 33 | 6 | 97 % | 0.7 % | 1.48 % |
+| 2 | 43 | 0 | 100 % | 100.0 % | 0.04 % |
+| 2 | 43 | 3 | 98 % | 10.3 % | 1.16 % |
+| 2 | 43 | 6 | 97 % | 2.0 % | 1.61 % |
+| 2 | 38 | 0 | 100 % | 35.7 % | 0.04 % |
+| 2 | 38 | 3 | 98 % | 1.0 % | 1.05 % |
+| 2 | 38 | 6 | 97 % | 0.7 % | 1.52 % |
+| 2 | 33 | 0 | 100 % | 0.0 % | 0.04 % |
+| 2 | 33 | 3 | 98 % | 0.6 % | 1.02 % |
+| 2 | 33 | 6 | 97 % | 0.7 % | 1.48 % |
+
+It works only with no atmosphere, which does not exist. With 3 mm rms of delay
+per date it discovers 10 % of a two-cycle step at 43 degrees, 1 % at 38, and
+about as many as it raises false alarms on still ground in the other cases.
+Not worth putting in the viewer as it stands.
+
+### Loss of coherence as a warning
+
+`cargo run --release -p suelovivo-timeseries --example edge_coherence -- 8`,
+simulated SAR, rules above.
+
+| radius, m | cycles | scenes that warn | control discs that warn | low pixels in the disc | pixels in the disc |
+|---|---|---|---|---|---|
+| 300 | 0 | 0/8 | 1/8 | 1.2 | 311 |
+| 300 | 1 | 8/8 | 1/8 | 9.4 | 311 |
+| 300 | 2 | 8/8 | 2/8 | 97.0 | 311 |
+| 100 | 0 | 0/8 | 0/8 | 0.1 | 34 |
+| 100 | 1 | 8/8 | 0/8 | 23.5 | 34 |
+| 100 | 2 | 8/8 | 0/8 | 33.8 | 34 |
+| 50 | 0 | 0/8 | 0/8 | 0.0 | 18 |
+| 50 | 1 | 8/8 | 0/8 | 12.1 | 18 |
+| 50 | 2 | 8/8 | 0/8 | 15.2 | 18 |
+
+For narrow but smooth bowls of one or two cycles, every scene warned, none did
+when nothing sank, and 4 of 72 control discs did (all at the largest size, where
+the disc holds 311 pixels). It says that something changed, not how much.
+
+Two limits. A block with a sharp edge and a whole number of cycles has, away
+from the edge itself, the phase of still ground, so this loses nothing there;
+that case was argued, not simulated. And real images lose coherence for many
+other reasons (vegetation, snow, water, works), none of them simulated: false
+alarms will be far more common than here.
