@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <product>
-  <adsHeader>
+  <!-- Modified from the original: cut down by trim.py. See NOTICE.md. --><adsHeader>
     <missionId>S1B</missionId>
     <productType>SLC</productType>
     <polarisation>VV</polarisation>
