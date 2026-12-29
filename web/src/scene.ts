@@ -1,10 +1,26 @@
-export const LAYERS = ["phase", "los", "sigma", "coherence", "height"] as const;
+export const LAYERS = [
+  "phase",
+  "los",
+  "sigma",
+  "coherence",
+  "height",
+  "velocity",
+  "velocity_ci95",
+  "used",
+  "misfit",
+] as const;
 export type LayerName = (typeof LAYERS)[number];
 export type Lang = "es" | "en";
 export type Mode = "rings" | "mm";
 
 export interface Manifest {
-  version: 1;
+  /** 1 compares two dates; 2 is a time series. */
+  version: 1 | 2;
+  /** Series only: days since the first date, and each date's 1σ floor in mm. */
+  days?: number[];
+  sigma_date?: number[];
+  component?: "los";
+  series?: { dtype: "i16"; scale: number; tile: number };
   kind: "synthetic" | "observed";
   title: Record<Lang, string>;
   width: number;
@@ -24,6 +40,10 @@ export interface Reading {
   sigma: number;
   coherence: number;
   height: number;
+  velocity: number;
+  ci95: number;
+  /** Series only: mm per date at this pixel, NaN where missing. */
+  series?: number[] | undefined;
 }
 
 export type Request =

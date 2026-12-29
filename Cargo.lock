@@ -14,6 +14,7 @@ version = "0.1.0"
 dependencies = [
  "suelovivo-interferometry",
  "suelovivo-synth",
+ "suelovivo-timeseries",
  "suelovivo-types",
 ]
 

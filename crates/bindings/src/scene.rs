@@ -14,7 +14,7 @@ pub enum Dtype {
     U8,
 }
 
-/// The layers a v1 scene can carry.
+/// The layers a scene can carry; v2 (time series) adds the last four.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layer {
     Phase,
@@ -22,15 +22,23 @@ pub enum Layer {
     Sigma,
     Coherence,
     Height,
+    Velocity,
+    VelocityCi95,
+    Used,
+    Misfit,
 }
 
 impl Layer {
-    pub const ALL: [Layer; 5] = [
+    pub const ALL: [Layer; 9] = [
         Layer::Phase,
         Layer::Los,
         Layer::Sigma,
         Layer::Coherence,
         Layer::Height,
+        Layer::Velocity,
+        Layer::VelocityCi95,
+        Layer::Used,
+        Layer::Misfit,
     ];
 
     pub fn name(self) -> &'static str {
@@ -40,24 +48,30 @@ impl Layer {
             Layer::Sigma => "sigma",
             Layer::Coherence => "coherence",
             Layer::Height => "height",
+            Layer::Velocity => "velocity",
+            Layer::VelocityCi95 => "velocity_ci95",
+            Layer::Used => "used",
+            Layer::Misfit => "misfit",
         }
     }
 
     pub fn dtype(self) -> Dtype {
         match self {
-            Layer::Phase | Layer::Los | Layer::Height => Dtype::I16,
-            Layer::Sigma => Dtype::U16,
-            Layer::Coherence => Dtype::U8,
+            Layer::Phase | Layer::Los | Layer::Height | Layer::Velocity => Dtype::I16,
+            Layer::Sigma | Layer::VelocityCi95 | Layer::Misfit => Dtype::U16,
+            Layer::Coherence | Layer::Used => Dtype::U8,
         }
     }
 
-    /// Physical units per stored step: rad, mm, mm, unitless, metres.
+    /// Physical units per stored step: rad, mm, unitless, m, mm/year, dates.
     pub fn scale(self) -> f64 {
         match self {
             Layer::Phase => 0.0001,
-            Layer::Los | Layer::Sigma => 0.1,
+            Layer::Los | Layer::Sigma | Layer::Velocity | Layer::VelocityCi95 | Layer::Misfit => {
+                0.1
+            }
             Layer::Coherence => 1.0 / 254.0,
-            Layer::Height => 1.0,
+            Layer::Height | Layer::Used => 1.0,
         }
     }
 }
@@ -132,6 +146,20 @@ pub fn decode(layer: Layer, bytes: &[u8], i: usize) -> Option<f64> {
     Some(q * layer.scale())
 }
 
+/// Side of the square tiles the time series is published in.
+pub const TILE: usize = 64;
+
+/// The history of every pixel of a v2 scene.
+pub struct Stack {
+    /// Days since the first acquisition.
+    pub days: Vec<f64>,
+    /// One standard deviation of each date in the reference area, mm: a floor
+    /// for the margin elsewhere. Zero for the first date by construction.
+    pub sigma_date: Vec<f64>,
+    /// One raster per date, mm along the line of sight.
+    pub displacement: Vec<Vec<f32>>,
+}
+
 /// Where the values come from, which decides what the page may claim.
 pub enum Source {
     /// Invented by a program; has no place and no date.
@@ -168,6 +196,8 @@ pub struct Scene {
     /// Pixel and radius (m) of the area whose movement is taken as zero.
     pub reference: Option<(usize, usize, f64)>,
     pub layers: Vec<(Layer, Vec<f32>)>,
+    /// Present in a time series (v2) scene.
+    pub stack: Option<Stack>,
 }
 
 fn quote(s: &str) -> String {
@@ -192,19 +222,46 @@ impl Scene {
     /// Refuses a scene the page would show wrongly.
     fn check(&self) -> Result<(), &'static str> {
         let has = |l: Layer| self.layers.iter().any(|(k, _)| *k == l);
-        if !(has(Layer::Phase) && has(Layer::Coherence) && has(Layer::Height)) {
-            return Err("phase, coherence and height are required");
+        if !(has(Layer::Coherence) && has(Layer::Height)) {
+            return Err("coherence and height are required");
+        }
+        match &self.stack {
+            None if !has(Layer::Phase) => return Err("a pair scene needs its phase"),
+            None => {}
+            Some(stack) => {
+                if !(has(Layer::Velocity) && has(Layer::VelocityCi95) && has(Layer::Used)) {
+                    return Err("a series needs rate, its margin and dates used");
+                }
+                if matches!(self.source, Source::Observed { .. }) {
+                    return Err("observed series are not supported yet");
+                }
+                let n = stack.days.len();
+                if n < 3
+                    || stack.sigma_date.len() != n
+                    || stack.displacement.len() != n
+                    || !stack.days.windows(2).all(|w| w[0] < w[1])
+                    || !stack.sigma_date.iter().all(|s| s.is_finite() && *s >= 0.0)
+                {
+                    return Err("series needs three or more increasing dates, each with a margin");
+                }
+                if self.reference.is_none() {
+                    return Err("a series needs a reference area");
+                }
+            }
         }
         if has(Layer::Los) != has(Layer::Sigma) {
             return Err("displacement and its margin go together");
         }
         match self.reference {
             Some((x, y, r)) if x < self.width && y < self.height && r > 0.0 && r.is_finite() => {}
-            None if !has(Layer::Los) => {}
+            None if !has(Layer::Los) && self.stack.is_none() => {}
             _ => return Err("displacement needs a reference area inside the map"),
         }
         let cells = self.width.checked_mul(self.height);
-        if self.layers.iter().any(|(_, v)| Some(v.len()) != cells) {
+        let dates = self.stack.iter().flat_map(|s| &s.displacement);
+        if self.layers.iter().any(|(_, v)| Some(v.len()) != cells)
+            || dates.into_iter().any(|v| Some(v.len()) != cells)
+        {
             return Err("layer size does not match the grid");
         }
         let numbers = [self.pixel_m, self.wavelength_m];
@@ -266,8 +323,28 @@ impl Scene {
                 },
             ),
         };
+        let (version, series) = match &self.stack {
+            None => (1, String::new()),
+            Some(stack) => {
+                self.write_tiles(dir, stack)?;
+                let list = |v: &[f64]| {
+                    let items: Vec<String> = v.iter().map(f64::to_string).collect();
+                    items.join(", ")
+                };
+                (
+                    2,
+                    format!(
+                        "  \"component\": \"los\",\n  \"days\": [{}],\n  \"sigma_date\": [{}],\n  \
+                         \"series\": {{\"dtype\": \"i16\", \"scale\": {}, \"tile\": {TILE}}},\n",
+                        list(&stack.days),
+                        list(&stack.sigma_date),
+                        Layer::Los.scale(),
+                    ),
+                )
+            }
+        };
         let json = format!(
-            "{{\n  \"version\": 1,\n  \"id\": {},\n  \"kind\": \"{kind}\",\n  \
+            "{{\n  \"version\": {version},\n{series}\n  \"id\": {},\n  \"kind\": \"{kind}\",\n  \
              \"title\": {{\"es\": {}, \"en\": {}}},\n  \"width\": {}, \"height\": {},\n  \
              \"pixel_m\": {},\n  \"bounds\": {bounds},\n  \"wavelength_m\": {},\n  \
              \"dates\": [{dates}],\n  \"los_enu\": [{e}, {n}, {u}],\n  \"validation\": \"{validation}\",\n  \
@@ -283,6 +360,30 @@ impl Scene {
             layers.join(",\n"),
         );
         fs::write(dir.join("scene.json"), json)
+    }
+
+    /// One file per tile, `series/<tx>_<ty>.i16`, ordered date, row, column.
+    /// Tiles on the right and bottom edges are cropped to the grid.
+    fn write_tiles(&self, dir: &Path, stack: &Stack) -> io::Result<()> {
+        let series = dir.join("series");
+        fs::create_dir_all(&series)?;
+        for ty in 0..self.height.div_ceil(TILE) {
+            for tx in 0..self.width.div_ceil(TILE) {
+                let mut values = Vec::new();
+                for date in &stack.displacement {
+                    for y in ty * TILE..self.height.min((ty + 1) * TILE) {
+                        let row = y * self.width;
+                        let end = self.width.min((tx + 1) * TILE);
+                        values.extend_from_slice(&date[row + tx * TILE..row + end]);
+                    }
+                }
+                fs::write(
+                    series.join(format!("{tx}_{ty}.i16")),
+                    encode(Layer::Los, &values),
+                )?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -304,6 +405,7 @@ mod tests {
             los_enu: [0.6, -0.1, 0.8],
             attribution: Vec::new(),
             reference: Some((0, 0, 100.0)),
+            stack: None,
             layers: Layer::ALL.map(|l| (l, vec![0.5; 4])).to_vec(),
         };
         assert_eq!(s.check(), Ok(()));

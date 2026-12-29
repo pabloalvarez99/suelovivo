@@ -45,6 +45,12 @@ canvas { width: 100%; height: auto; touch-action: manipulation; cursor: crosshai
 }
 #zone { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); border: 2px dashed #000; border-radius: 50%; box-shadow: 0 0 0 1px #fff, inset 0 0 0 1px #fff; pointer-events: none; }
 #zone-key { margin: 0.25rem 0 0; }
+.examples { margin-bottom: 0.5rem; }
+#history svg { display: block; width: 100%; height: auto; border: 1px solid #8886; }
+#history-band { fill: #b23e18; opacity: 0.22; }
+#history-line { fill: none; stroke: currentColor; stroke-width: 1.8; }
+#history .zero { fill: none; stroke: currentColor; stroke-width: 0.8; stroke-dasharray: 4 4; }
+.axis { font-size: 0.85rem; margin: 0.25rem 0; }
 .why h2 { font-size: 1.1rem; margin: 1.5rem 0 0.5rem; }
 .why svg { width: 100%; height: auto; max-width: 28rem; }
 .why ol { padding-left: 1.25rem; }
@@ -80,4 +86,5 @@ summary { cursor: pointer; min-height: 2.75rem; padding-top: 0.6rem; }
   .intro { grid-column: 2; grid-row: 1; }
   figure { grid-column: 1; grid-row: 1 / span 2; }
   .answer { grid-column: 2; grid-row: 2; }
+  .why { grid-column: 1; }
 }

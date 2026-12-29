@@ -13,12 +13,21 @@ cargo("build", "--locked", "--release", "-p", "suelovivo-bindings", "--lib", "--
 mkdirSync(pub, { recursive: true });
 copyFileSync(`${target}/wasm32-unknown-unknown/release/suelovivo_bindings.wasm`, `${pub}/suelovivo.wasm`);
 
-const demo = `${pub}/data/demo`;
-rmSync(demo, { recursive: true, force: true });
-cargo("run", "--locked", "--release", "-p", "suelovivo-bindings", "--example", "demo_scene", "--", demo);
-// Layers are published gzipped; the Worker inflates them.
-for (const name of readdirSync(demo)) {
-  if (name === "scene.json") continue;
-  writeFileSync(`${demo}/${name}.gz`, gzipSync(readFileSync(`${demo}/${name}`), { level: 9 }));
-  rmSync(`${demo}/${name}`);
+// Layers and series tiles are published gzipped; the Worker inflates them.
+function compress(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) compress(path);
+    else if (entry.name !== "scene.json") {
+      writeFileSync(`${path}.gz`, gzipSync(readFileSync(path), { level: 9 }));
+      rmSync(path);
+    }
+  }
+}
+
+for (const [name, example] of [["demo", "demo_scene"], ["series", "demo_series"]]) {
+  const out = `${pub}/data/${name}`;
+  rmSync(out, { recursive: true, force: true });
+  cargo("run", "--locked", "--release", "-p", "suelovivo-bindings", "--example", example, "--", out);
+  compress(out);
 }
