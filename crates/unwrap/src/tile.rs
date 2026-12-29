@@ -85,24 +85,27 @@ pub(super) fn flag(
         indices[i] = indices[root];
     }
 
-    let mut edges = Vec::new();
-    let mut banks = Vec::new();
-    for (u, v, p, n) in boundaries {
-        let (from, to) = (indices[p], indices[n]);
-        if from == to {
-            continue;
-        }
+    let dual = || {
+        boundaries.iter().filter_map(|&(u, v, p, n)| {
+            let (from, to) = (indices[p], indices[n]);
+            (from != to).then_some((u, v, from, to))
+        })
+    };
+    for (u, v, from, to) in dual() {
         let delta = cycle_delta(phase[u], phase[v]);
         supply[from] -= delta;
         supply[to] += delta;
-        let coherence = coherence[u].min(coherence[v]);
-        let cost = 1 + (99.0 * f64::from(coherence).powi(2)).round() as i64;
-        edges.push(Edge { from, to, cost });
-        banks.push((u, v));
     }
     if supply.iter().all(|&b| b == 0) {
         return;
     }
+    let (edges, banks): (Vec<_>, Vec<_>) = dual()
+        .map(|(u, v, from, to)| {
+            let coherence = coherence[u].min(coherence[v]);
+            let cost = 1 + (99.0 * f64::from(coherence).powi(2)).round() as i64;
+            (Edge { from, to, cost }, (u, v))
+        })
+        .unzip();
 
     // A hard tile limit keeps noisy scenes bounded. A tile that runs out of
     // pivots has no certified solution and contributes no published pixels.

@@ -19,8 +19,9 @@ import time
 binary, size, scene = sys.argv[1:]
 start = time.perf_counter()
 subprocess.run([binary, size, "1", scene, "101"], check=True)
-peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
-print(f"elapsed {time.perf_counter() - start:.3f} s, peak RSS {peak} KiB")
+usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+cpu = usage.ru_utime + usage.ru_stime
+print(f"elapsed {time.perf_counter() - start:.3f} s, CPU {cpu:.3f} s, peak RSS {usage.ru_maxrss} KiB")
 PY
     done
 done

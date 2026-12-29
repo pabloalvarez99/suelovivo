@@ -17,6 +17,7 @@ each face of the pixel graph. Merge faces across missing edges to retain the
 winding of holes and the outer boundary. Solve a minimum-cost flow on the dual
 graph with a network simplex. The integer cost for each turn on an edge is
 `1 + round(99 * c²)`, where `c` is the lower coherence of its two pixels.
+Tiles with zero net winding at every face need no cost graph.
 
 Solve tiles with 48-pixel cores and 10-pixel halos. Mask both banks of each
 nonzero flow inside the core and the two-pixel overlap. If a tile exceeds its
@@ -88,12 +89,12 @@ released on 2024-11-08. [Product metadata](https://hyp3-examples.s3.amazonaws.co
 ### Scale
 
 Run `nice -n 15 scripts/unwrap-scale.sh` on Linux. One release-mode process per
-row and scene on sc1, with the host under load. Wall time and peak RSS include
+row and scene on one sc1 core, with the host under load. Time and peak RSS include
 synthetic input generation and validation.
 
-| Square side | Clean wall time (s) | Weak corridor wall time (s) | Clean peak RSS (MiB) | Weak corridor peak RSS (MiB) |
+| Square side | Clean wall / CPU (s) | Weak corridor wall / CPU (s) | Clean peak RSS (MiB) | Weak corridor peak RSS (MiB) |
 | ---: | ---: | ---: | ---: | ---: |
-| 96 | 0.003 | 0.003 | 12.0 | 12.0 |
-| 192 | 0.010 | 0.008 | 12.0 | 12.0 |
-| 384 | 0.050 | 0.047 | 12.0 | 12.0 |
-| 768 | 0.346 | 0.204 | 27.8 | 26.6 |
+| 96 | 0.007 / 0.003 | 0.004 / 0.003 | 11.9 | 12.0 |
+| 192 | 0.009 / 0.006 | 0.009 / 0.006 | 12.0 | 12.0 |
+| 384 | 0.040 / 0.025 | 0.028 / 0.022 | 12.0 | 11.9 |
+| 768 | 0.136 / 0.097 | 0.134 / 0.089 | 27.7 | 26.5 |
