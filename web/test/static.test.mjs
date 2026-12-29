@@ -31,3 +31,19 @@ for (const [name, words] of [["index.html", TEXT], ["how.html", HOW]]) {
     }
   });
 }
+
+test("without JavaScript every Spanish text about the map has its English pair", () => {
+  const html = read("index.html");
+  const outside = html.replace(/<noscript>[\s\S]*?<\/noscript>/g, "");
+  const english = [...html.matchAll(/<noscript>([\s\S]*?)<\/noscript>/g)].map((m) => plain(m[1])).join(" ");
+  const missing = [];
+  let seen = 0;
+  // Paragraphs, their spans and the cells of the table: headings, buttons and labels are not warnings.
+  for (const [, key] of outside.matchAll(/<(?:p|span|th|td)\b[^>]*\sdata-t="(\w+)"[^>]*>[^<]+</g)) {
+    if (key === "more") continue;
+    seen++;
+    if (!english.includes(TEXT.en[key])) missing.push(key);
+  }
+  assert.ok(seen >= 15, `only ${seen} texts seen`);
+  assert.deepEqual(missing, []);
+});

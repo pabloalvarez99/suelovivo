@@ -283,10 +283,10 @@ test("a span of the series is told in words, with its margin", async () => {
   const said = () => page.run('document.getElementById("moved").textContent');
   const move = (id, value) =>
     page.run(`{ const n = document.getElementById("${id}"); n.value = "${value}"; n.dispatchEvent(new Event("input")); }`);
-  assert.match(await said(), /^Del día 0 al 360, .* se acercó \d+ mm al satélite \(margen: al menos ±\d+ mm\)/);
+  assert.match(await said(), /^Del día 0 al 360, la diferencia medida en este punto es de \d+ mm .*\(margen: al menos ±\d+ mm, y puede ser mayor\)/);
   await move("from", 15);
   await move("to", 16);
-  assert.match(await said(), /^Del día 180 al 192 no se distingue .* margen de ±\d+ mm/);
+  assert.match(await said(), /^Del día 180 al 192, la diferencia medida no supera claramente el margen, que es de al menos ±\d+ mm/);
   await move("to", 15);
   assert.equal(await said(), "Elige dos fechas distintas.");
   await page.close();
