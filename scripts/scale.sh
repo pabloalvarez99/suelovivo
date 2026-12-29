@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cores=${1:-$(nproc)}
-cargo build --locked --release -q -p suelovivo-interferometry --example scale
+cargo build --locked --release -q -p suelovivo-interferometry --example chain_scale
 target=$(cargo metadata --locked --format-version 1 --no-deps |
   sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
 
@@ -16,5 +16,5 @@ echo "| lines×samples | Mpx | geometry | amplitude | resample | interferogram |
 echo "|---|---|---|---|---|---|---|---|---|---|"
 for size in "375 1350" "750 2700" "1500 5400" "1500 10800"; do
   # shellcheck disable=SC2086
-  taskset -c "0-$((cores - 1))" "$target/release/examples/scale" $size
+  taskset -c "0-$((cores - 1))" "$target/release/examples/chain_scale" $size
 done

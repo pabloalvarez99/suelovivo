@@ -1,6 +1,6 @@
 //! Time and peak memory of the pair chain for one image size.
 //!
-//! `scale <lines> <samples>` prints one row of the table made by
+//! `chain_scale <lines> <samples>` prints one row of the table made by
 //! `scripts/scale.sh`. The synthetic input is generated first and is not timed;
 //! the memory peak is reset after it (Linux only), so it counts the inputs the
 //! chain holds and everything the chain allocates.
