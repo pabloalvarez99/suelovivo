@@ -28,6 +28,9 @@ Mask coherence below 0.50. An edge is ambiguous if its wrapped gradient is
 within `0.15 + 1.3 * (1 - c)` radians of half a cycle in either direction.
 Both pixels are masked. These thresholds are heuristics. An exact integer
 step is invisible to a single wrapped interferogram, even at high coherence.
+Mask a pixel if two consecutive wrapped gradients along either axis differ
+by more than half a cycle. A spike can have this signature even when all
+local loops close.
 The local tile objective places cuts and prices candidate gradients. It
 provides neither a raster-wide optimum nor a statistical error bar.
 
@@ -38,7 +41,7 @@ measurement with independent seeds.
 
 ```sh
 cargo test --locked -p suelovivo-unwrap
-cargo run --locked --release -p suelovivo-unwrap --example cycle_errors -- 96 64 '' 301
+cargo run --locked --release -p suelovivo-unwrap --example cycle_errors -- 96 64 '' 501
 ```
 
 Each synthetic case uses 64 scenes of 96 by 96 pixels. Coverage counts pixels
@@ -51,8 +54,8 @@ wrapping.
 | Case | Anchored pixels / total | Wrong pixels / anchored | Unmarked jumps / published edges | Unmarked jumps / input slips |
 | --- | ---: | ---: | ---: | ---: |
 | Clean basin | 589,824 / 589,824 | 0 / 589,824 | 0 / 1,167,360 | none in input |
-| Noisy basin | 569,648 / 589,824 | 324 / 569,648 | 134 / 1,105,178 | 134 / 3,379 |
-| Weak corridor and masked hole | 254,646 / 589,824 | 0 / 254,646 | 0 / 498,985 | 0 / 9,255 |
+| Noisy basin | 564,085 / 589,824 | 16 / 564,085 | 6 / 1,084,667 | 6 / 3,500 |
+| Weak corridor and masked hole | 254,651 / 589,824 | 0 / 254,651 | 0 / 498,995 | 0 / 9,255 |
 | Exact two-cycle discontinuity | 589,824 / 589,824 | 294,912 / 589,824 | 6,144 / 1,167,360 | 6,144 / 6,144 |
 
 The weak corridor separates the two banks. The corner fixes the gauge on one
@@ -68,10 +71,10 @@ SNAPHU result in an [ASF HyP3 sample archive](https://hyp3-examples.s3.amazonaws
 The script caches the archive and checks its SHA-256. GDAL decodes the TIFFs
 for the comparison and is outside the crate.
 
-The overlapping component contains 279,090 of 285,053 pixels labeled by
-SNAPHU. Relative to its median offset, 18 of 279,090 pixels differ by at least
-one integer cycle. Seven of 552,281 shared neighbor gradients differ by an
-integer cycle. Fractional residual RMS is 0.145 radians. The comparison uses
+The overlapping component contains 278,246 of 285,053 pixels labeled by
+SNAPHU. Relative to its median offset, 18 of 278,246 pixels differ by at least
+one integer cycle. Six of 549,232 shared neighbor gradients differ by an
+integer cycle. Fractional residual RMS is 0.090 radians. The comparison uses
 geocoded rasters and measures agreement between two processors. It has no
 independent ground-motion truth.
 
@@ -88,7 +91,7 @@ synthetic input generation and validation.
 
 | Square side | Clean wall time (s) | Weak corridor wall time (s) | Clean peak RSS (MiB) | Weak corridor peak RSS (MiB) |
 | ---: | ---: | ---: | ---: | ---: |
-| 96 | 0.009 | 0.007 | 12.0 | 12.0 |
-| 192 | 0.023 | 0.016 | 12.0 | 12.0 |
-| 384 | 0.105 | 0.050 | 11.9 | 12.0 |
-| 768 | 0.176 | 0.154 | 27.6 | 26.6 |
+| 96 | 0.003 | 0.003 | 12.0 | 12.0 |
+| 192 | 0.010 | 0.008 | 12.0 | 12.0 |
+| 384 | 0.050 | 0.047 | 12.0 | 12.0 |
+| 768 | 0.346 | 0.204 | 27.8 | 26.6 |

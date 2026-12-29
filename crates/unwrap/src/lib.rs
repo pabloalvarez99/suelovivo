@@ -47,9 +47,9 @@ fn cycle_delta(from: f32, to: f32) -> i32 {
 
 /// Unwraps phase on the radar grid. Non-finite phase, coherence below 0.50
 /// or outside [0, 1], singletons, and unresolved regions yield NaN with label zero.
-/// Gradients close to half a cycle and the banks of minimum-cost-flow cuts
-/// are masked. Labels are assigned in row order, with the first pixel's
-/// wrapped value as the gauge. Only gradients inside each label are resolved.
+/// Gradients close to half a cycle, abrupt changes of slope, and the banks
+/// of minimum-cost-flow cuts are masked. Labels are assigned in row order,
+/// with the first pixel's wrapped value as the gauge.
 /// A single wrapped pair cannot identify phase that was already aliased when
 /// sampled, even with perfect coherence.
 ///
@@ -85,7 +85,7 @@ pub fn unwrap(phase: &Raster<f32>, coherence: &Raster<f32>) -> Unwrapped {
         if !valid[k] {
             continue;
         }
-        let [_, right, _, down] = grid.neighbours(k);
+        let [left, right, up, down] = grid.neighbours(k);
         for next in [right, down].into_iter().flatten() {
             if valid[next] {
                 let raw = f64::from(phase.data[next]) - f64::from(phase.data[k]);
@@ -95,6 +95,16 @@ pub fn unwrap(phase: &Raster<f32>, coherence: &Raster<f32>) -> Unwrapped {
                     missing[k] = true;
                     missing[next] = true;
                 }
+            }
+        }
+        let gradient = |next: usize| {
+            let (a, b) = (phase.data[k], phase.data[next]);
+            f64::from(b) - f64::from(a) + f64::from(cycle_delta(a, b)) * TAU
+        };
+        for opposite in [left.zip(right), up.zip(down)].into_iter().flatten() {
+            let (a, b) = opposite;
+            if valid[a] && valid[b] && (gradient(a) + gradient(b)).abs() > PI {
+                missing[k] = true;
             }
         }
     }

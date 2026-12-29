@@ -87,6 +87,28 @@ fn a_weak_corridor_cannot_transfer_the_reference_between_two_banks() {
 }
 
 #[test]
+fn a_residue_free_spike_with_aliased_gradients_is_unknown() {
+    let phase = raster(15, 7, |x, _| {
+        wrapped(0.52 * x as f64 + if x == 7 { 4.3 } else { 0.0 })
+    });
+    let coherence = raster(15, 7, |_, _| 0.9);
+    let out = unwrap(&phase, &coherence);
+    for (phase, label) in out
+        .phase
+        .data
+        .as_chunks::<15>()
+        .0
+        .iter()
+        .zip(out.component.data.as_chunks::<15>().0)
+    {
+        assert!(phase[7].is_nan());
+        assert_eq!(label[7], 0);
+        assert_eq!(&label[..7], &[1; 7]);
+        assert_eq!(&label[8..], &[2; 7]);
+    }
+}
+
+#[test]
 fn an_isolated_sample_has_no_relative_phase() {
     let phase = raster(1, 1, |_, _| 0.15);
     let coherence = raster(1, 1, |_, _| 0.95);
