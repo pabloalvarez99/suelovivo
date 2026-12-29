@@ -284,6 +284,32 @@ pub struct Series {
     pub misfit: Raster<f32>,
 }
 
+/// `f` of every index, in order, spread over the cores. Each point is solved on
+/// its own, so the number of threads cannot change a result.
+fn parallel<T: Send>(range: std::ops::Range<usize>, f: &(impl Fn(usize) -> T + Sync)) -> Vec<T> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let each = range.len().div_ceil(threads).max(1);
+        std::thread::scope(|scope| {
+            let parts: Vec<_> = range
+                .clone()
+                .step_by(each)
+                .map(|from| {
+                    let to = (from + each).min(range.end);
+                    scope.spawn(move || (from..to).map(f).collect::<Vec<_>>())
+                })
+                .collect();
+            parts
+                .into_iter()
+                .flat_map(|p| p.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+                .collect()
+        })
+    }
+    #[cfg(target_arch = "wasm32")]
+    range.map(f).collect()
+}
+
 /// [`Network::invert`] over rasters: one of displacement and one of coherence
 /// per pair. NaN where a pixel cannot be solved.
 pub fn invert_stack(
@@ -314,23 +340,29 @@ pub fn invert_stack(
         dates: Raster::new(width, height),
         misfit: blank(),
     };
-    for k in 0..width * height {
+    let solve = |k: usize| {
         let values: Vec<f64> = observations.iter().map(|r| f64::from(r.data[k])).collect();
         let weights: Vec<f64> = coherence
             .iter()
             .map(|r| coherence_weight(f64::from(r.data[k])))
             .collect();
-        let Some(pixel) = network.invert(&values, &weights) else {
-            continue;
-        };
-        for (raster, v) in out.displacement.iter_mut().zip(&pixel.displacement) {
-            raster.data[k] = *v as f32;
+        network.invert(&values, &weights)
+    };
+    // A block at a time, so that the histories waiting to be copied stay small.
+    const BLOCK: usize = 1 << 14;
+    for start in (0..width * height).step_by(BLOCK) {
+        let block = parallel(start..(start + BLOCK).min(width * height), &solve);
+        for (k, pixel) in (start..).zip(block) {
+            let Some(pixel) = pixel else { continue };
+            for (raster, v) in out.displacement.iter_mut().zip(&pixel.displacement) {
+                raster.data[k] = *v as f32;
+            }
+            out.velocity.data[k] = pixel.velocity as f32;
+            out.velocity_sigma.data[k] = pixel.velocity_sigma as f32;
+            out.velocity_ci95.data[k] = pixel.velocity_ci95 as f32;
+            out.dates.data[k] = pixel.dates as u32;
+            out.misfit.data[k] = pixel.misfit as f32;
         }
-        out.velocity.data[k] = pixel.velocity as f32;
-        out.velocity_sigma.data[k] = pixel.velocity_sigma as f32;
-        out.velocity_ci95.data[k] = pixel.velocity_ci95 as f32;
-        out.dates.data[k] = pixel.dates as u32;
-        out.misfit.data[k] = pixel.misfit as f32;
     }
     out
 }

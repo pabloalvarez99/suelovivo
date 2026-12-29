@@ -49,3 +49,18 @@ pass every 12 days, atmosphere 3 mm rms per pass:
 The interval does not include atmosphere correlated in time, a seasonal or
 terrain-bound delay, or errors of the reference area: the simulator has none of
 the first two, so real data will do worse.
+
+## Cost per point
+
+`cargo run --release -p suelovivo-timeseries --example series_cost`, one thread,
+each pass tied to the two before it (AMD Ryzen 7 7700X, shared and loaded):
+
+| passes | µs per point, dense solver | µs per point, now |
+|---|---|---|
+| 31 | 106 | 43 |
+| 61 | 613 | 117 |
+| 91 | 2446 | 230 |
+
+A whole scene is about 14 million points after averaging, so at 61 passes its
+series takes about 27 core-minutes (extrapolated, not run). `invert_stack`
+spreads the points over the cores; the result does not depend on how many.

@@ -3,7 +3,9 @@
 //!
 //! `cargo run --release -p suelovivo-timeseries --example detect -- [seeds]
 //! [atmosphere_mm]`. `FIRST` sets the first seed; `STEPS` how many passes apart
-//! the interferograms are formed (default `1,2`).
+//! the interferograms are formed (default `1,2`). `COPIAPO=cache_dir` uses the
+//! real relief around Copiapó and the descending passes of 2023 to 2025 over it
+//! (with nominal geometry and made-up baselines), not a pass every 12 days.
 //!
 //! Each seed is one synthetic history: three bowls of 5, 10 and 20 mm/year, a
 //! pass every 12 days for three years, new atmosphere and noise on every pass.
@@ -12,14 +14,17 @@
 
 use std::f64::consts::PI;
 use suelovivo_interferometry::{GeometryMap, interferogram, resample_secondary};
-use suelovivo_synth::{Acquisition, Atmosphere, Deformation, History, Scene};
+use suelovivo_sar::dem::{self, Area};
+use suelovivo_synth::{Acquisition, Atmosphere, Deformation, History, Scene, copiapo};
 use suelovivo_timeseries::{Network, Pair, invert_stack, reference_to};
 use suelovivo_types::{Raster, Slc};
 
 const LOOKS: (usize, usize) = (4, 16);
 const DAYS: f64 = 12.0;
-/// 3, 6, 12, 24 and 36 months.
-const LENGTHS: [usize; 5] = [8, 16, 31, 61, 91];
+/// Lengths of history reported.
+const MONTHS: [f64; 5] = [3.0, 6.0, 12.0, 24.0, 36.0];
+/// Days in a month.
+const MONTH: f64 = 30.44;
 /// East, north (m) and rate at the centre (m/year).
 const BOWLS: [(f64, f64, f64); 3] = [
     (0.0, 700.0, -0.005),
@@ -49,9 +54,13 @@ fn percent(t: (usize, usize)) -> f64 {
     100.0 * t.0 as f64 / t.1 as f64
 }
 
-fn run(seed: u64, atmosphere: f64, steps: &[usize], tallies: &mut [Tally; 5]) {
-    let dates = LENGTHS[LENGTHS.len() - 1];
-    let scene = Scene {
+fn passes_within(days: &[f64], months: f64) -> usize {
+    days.iter().take_while(|&&d| d <= months * MONTH).count()
+}
+
+fn run(seed: u64, atmosphere: f64, steps: &[usize], days: &[f64], tallies: &mut [Tally; 5]) {
+    let dates = days.len();
+    let mut scene = Scene {
         seed,
         grid_shift: (0.0, 0.0),
         deformation: BOWLS
@@ -70,7 +79,21 @@ fn run(seed: u64, atmosphere: f64, steps: &[usize], tallies: &mut [Tally; 5]) {
         }),
         ..Scene::default()
     };
-    let days: Vec<f64> = (0..dates).map(|n| n as f64 * DAYS).collect();
+    if let Some(cache) = std::env::var_os("COPIAPO") {
+        scene.latitude = copiapo::CENTRE.0;
+        scene.longitude = copiapo::CENTRE.1;
+        scene.heading = copiapo::DESCENDING_HEADING;
+        scene.incidence = copiapo::INCIDENCE;
+        scene.hills = Vec::new();
+        let (north, west, south, east) = scene.footprint(600.0);
+        let area = Area {
+            north,
+            west,
+            south,
+            east,
+        };
+        scene.terrain = Some(dem::load(area, 1.0 / 3600.0, cache.as_ref()).expect("relief"));
+    }
     let stack = scene.stack(History {
         acquisitions: days
             .iter()
@@ -148,7 +171,8 @@ fn run(seed: u64, atmosphere: f64, steps: &[usize], tallies: &mut [Tally; 5]) {
         }
     }
 
-    for (&length, tally) in LENGTHS.iter().zip(tallies) {
+    for (&months, tally) in MONTHS.iter().zip(tallies) {
+        let length = passes_within(days, months);
         let count = pairs.iter().take_while(|p| p.second < length).count();
         let series = invert_stack(
             &Network {
@@ -199,10 +223,18 @@ fn main() {
         .split(',')
         .map(|v| v.parse().expect("steps"))
         .collect();
+    let days: Vec<f64> = if std::env::var_os("COPIAPO").is_some() {
+        copiapo::DESCENDING_DAYS
+            .iter()
+            .map(|&d| f64::from(d - copiapo::DESCENDING_DAYS[0]))
+            .collect()
+    } else {
+        (0..91).map(|n| f64::from(n) * DAYS).collect()
+    };
     let mut tallies: [Tally; 5] = Default::default();
     let first: u64 = std::env::var("FIRST").map_or(1, |v| v.parse().expect("seed"));
     for seed in first..first + seeds {
-        run(seed, atmosphere * 1e-3, &steps, &mut tallies);
+        run(seed, atmosphere * 1e-3, &steps, &days, &mut tallies);
         eprintln!("seed {seed} of {seeds}");
     }
     println!(
@@ -213,11 +245,11 @@ fn main() {
         "| passes | months | 5 mm/yr seen | 10 mm/yr seen | 20 mm/yr seen | false alarms | truth inside the 95 % interval | mean half width, mm/yr | rate RMS error, mm/yr | no margin |"
     );
     println!("|---|---|---|---|---|---|---|---|---|---|");
-    for (&length, t) in LENGTHS.iter().zip(&tallies) {
+    for (&months, t) in MONTHS.iter().zip(&tallies) {
+        let length = passes_within(&days, months);
         let n = t.covered.1 as f64;
         println!(
-            "| {length} | {:.0} | {:.0} % | {:.0} % | {:.0} % | {:.1} % | {:.1} % | {:.1} | {:.1} | {:.1} % |",
-            (length - 1) as f64 * DAYS / 30.44,
+            "| {length} | {months:.0} | {:.0} % | {:.0} % | {:.0} % | {:.1} % | {:.1} % | {:.1} | {:.1} | {:.1} % |",
             percent(t.seen[0]),
             percent(t.seen[1]),
             percent(t.seen[2]),
