@@ -80,4 +80,9 @@ summary { cursor: pointer; min-height: 2.75rem; padding-top: 0.6rem; }
   .intro { grid-column: 2; grid-row: 1; }
   figure { grid-column: 1; grid-row: 1 / span 2; }
   .answer { grid-column: 2; grid-row: 2; }
+  .why { grid-column: 1; }
 }
+
+#legend { margin-top: 0.5rem; }
+#legend p { margin: 0.25rem 0 0; font-size: 0.9rem; }
+#reading { scroll-margin-bottom: 1rem; }
