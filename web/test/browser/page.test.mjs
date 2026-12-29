@@ -194,7 +194,7 @@ const problem = (selector, anywhere = false) => `(() => {
 })()`;
 
 test("the list still covers every kind of protection", () => {
-  assert.deepEqual(guarded.texts.map((t) => t.kind).sort(), ["agency", "limits", "nearby", "no-alarm", "simulation", "sudden", "sudden-example", "unvalidated", "wait-limits", "whom-to-ask"]);
+  assert.deepEqual(guarded.texts.map((t) => t.kind).sort(), ["agency", "limits", "nearby", "simulation", "sudden", "sudden-example", "unvalidated", "wait-limits", "whom-to-ask"]);
   for (const name of ["SENAPRED", "SERNAGEOMIN"]) assert.ok(guarded.links.some((l) => l.name === name), name);
 });
 
@@ -446,4 +446,15 @@ test("works with the browser's storage blocked", async () => {
   } finally {
     await browser.stop();
   }
+});
+
+test("on a phone the map starts on the first screen, after every warning", async () => {
+  const page = await open(screens.phone);
+  for (const lang of ["es", "en"]) {
+    await page.go(`?lang=${lang}`);
+    await page.until(`document.readyState === "complete" && document.documentElement.lang.startsWith("${lang}") && document.querySelector("#map.born") !== null`);
+    const top = await page.run('document.getElementById("map").getBoundingClientRect().top + scrollY');
+    assert.ok(top < (await page.run("innerHeight")) - 40, `${lang}: the map starts ${top} px down`);
+  }
+  await page.close();
 });

@@ -14,8 +14,8 @@
     {
       "kind": "limits",
       "selector": "#limits",
-      "es": "No predice derrumbes ni dice si tu casa es segura: que aquí no se vea movimiento no significa estar a salvo.",
-      "en": "It does not predict collapses or say whether your home is safe: seeing no movement here does not mean you are safe."
+      "es": "No predice derrumbes ni avisa un derrumbe repentino, y no dice si tu casa es segura: que aquí no se vea movimiento no significa estar a salvo.",
+      "en": "It does not predict collapses or warn of a sudden collapse, and does not say whether your home is safe: seeing no movement here does not mean you are safe."
     },
     {
       "kind": "sudden",
@@ -28,12 +28,6 @@
       "selector": "#sudden-example",
       "es": "Ejemplo, en una simulación: un hundimiento de 6,7 cm se vio como 1,1 cm (medidos en diagonal, hacia el satélite). Si ves grietas nuevas, créele a las grietas y no a este mapa.",
       "en": "Example, in a simulation: a subsidence of 6.7 cm showed as 1.1 cm (measured at a slant, towards the satellite). If you see new cracks, believe the cracks, not this map."
-    },
-    {
-      "kind": "no-alarm",
-      "selector": "#no-alarm",
-      "es": "Esto no avisa un derrumbe repentino.",
-      "en": "This does not warn of a sudden collapse."
     },
     {
       "kind": "unvalidated",

@@ -45,7 +45,7 @@ canvas { width: 100%; height: auto; touch-action: manipulation; cursor: crosshai
 }
 #zone { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); border: 2px dashed #000; border-radius: 50%; box-shadow: 0 0 0 1px #fff, inset 0 0 0 1px #fff; pointer-events: none; }
 #zone-key { margin: 0.25rem 0 0; }
-.examples { margin-bottom: 0.5rem; }
+.toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.75rem; }
 #history svg { display: block; width: 100%; height: auto; border: 1px solid #8886; }
 #history-band { fill: #b23e18; opacity: 0.22; }
 #history-line { fill: none; stroke: currentColor; stroke-width: 1.8; }
@@ -99,7 +99,7 @@ body { overflow-wrap: break-word; }
 header, .modes { flex-wrap: wrap; gap: 0.25rem; }
 figure { min-width: 0; }
 .intro p { margin: 0.4rem 0; }
-#limits, #no-alarm, #sudden, #sudden-example, #unvalidated, .official { font-size: 0.95rem; }
+#limits, #sudden, #sudden-example, #unvalidated, .official { font-size: 0.95rem; }
 /* Fixed columns: a wide font breaks a word instead of widening the page. */
 #wait { border-collapse: collapse; table-layout: fixed; width: 100%; font-size: 0.95rem; }
 #wait th, #wait td { text-align: left; font-weight: 400; padding: 0.3rem 0.5rem 0.3rem 0; border-bottom: 1px solid var(--soft); }
@@ -129,3 +129,23 @@ figure { min-width: 0; }
 .how .new { stroke: var(--link); stroke-width: 2.8; }
 .how .faint { opacity: 0.7; }
 .answer h2 { font-size: 1.1rem; margin: 1rem 0 0.5rem; }
+
+/* On a phone the map comes up sooner: every warning stays before it, and only
+   the plain explanation moves below. */
+@media (max-width: 51.99rem) {
+  main { display: flex; flex-direction: column; }
+  .intro { display: contents; }
+  figure { order: 1; margin-top: 0.5rem; }
+  #lead { order: 2; }
+  .answer { order: 3; }
+  .why { order: 4; }
+  header { padding: 0.25rem 0; }
+  h1 { margin: 0.4rem 0 0.2rem; font-size: 1.4rem; }
+  .toolbar .modes { margin-bottom: 0.3rem; }
+  .toolbar { gap: 0 0.5rem; }
+  .toolbar button { font-size: 0.85rem; padding-inline: 0.4rem; }
+  figcaption { font-size: 0.95rem; margin-bottom: 0.2rem; }
+  .intro p { margin: 0.2rem 0; line-height: 1.35; }
+  #synthetic, #limits, #sudden, #sudden-example, #unvalidated, .official { font-size: 0.9rem; }
+  .official { padding-top: 0.4rem; }
+}
