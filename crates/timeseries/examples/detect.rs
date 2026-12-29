@@ -9,6 +9,8 @@
 //!
 //! Each seed is one synthetic history: three bowls of 5, 10 and 20 mm/year, a
 //! pass every 12 days for three years, new atmosphere and noise on every pass.
+//! Lengths under a year give no rate and are left out of the table.
+//!
 //! `DUMP=dir` also writes the observations, the truth and the results, for
 //! `scripts/compare_mintpy.py` and `examples/attack.rs`. `PASSES` shortens the
 //! three years. `MISSING=fraction` takes away every pass of June to August (day
@@ -29,7 +31,7 @@ use suelovivo_types::{Raster, Slc};
 const LOOKS: (usize, usize) = (4, 16);
 const DAYS: f64 = 12.0;
 /// Lengths of history reported.
-const MONTHS: [f64; 5] = [3.0, 6.0, 12.0, 24.0, 36.0];
+const MONTHS: [f64; 10] = [3.0, 6.0, 9.0, 12.0, 15.0, 18.0, 21.0, 24.0, 30.0, 36.0];
 /// Days in a month.
 const MONTH: f64 = 30.44;
 /// East, north (m) and rate at the centre (m/year).
@@ -100,7 +102,13 @@ fn present(days: &[f64], fraction: f64, seed: u64) -> Vec<f64> {
         .collect()
 }
 
-fn run(seed: u64, atmosphere: f64, steps: &[usize], days: &[f64], tallies: &mut [Tally; 5]) {
+fn run(
+    seed: u64,
+    atmosphere: f64,
+    steps: &[usize],
+    days: &[f64],
+    tallies: &mut [Tally; MONTHS.len()],
+) {
     let dates = days.len();
     let mut scene = Scene {
         seed,
@@ -274,7 +282,7 @@ fn run(seed: u64, atmosphere: f64, steps: &[usize], days: &[f64], tallies: &mut 
         std::fs::write(dir.join("meta.txt"), meta).expect("meta");
     }
 
-    let reached = |m: f64| days[dates - 1] >= m * MONTH - DAYS;
+    let reached = |m: f64| days[dates - 1] >= m * MONTH - 2.0 * DAYS;
     for (&months, tally) in MONTHS.iter().zip(tallies).filter(|(m, _)| reached(**m)) {
         let length = passes_within(days, months);
         let count = pairs.iter().take_while(|p| p.second < length).count();
@@ -342,7 +350,7 @@ fn main() {
         let passes = std::env::var("PASSES").map_or(91, |v| v.parse().expect("passes"));
         (0..passes).map(|n| f64::from(n) * DAYS).collect()
     };
-    let mut tallies: [Tally; 5] = Default::default();
+    let mut tallies: [Tally; MONTHS.len()] = Default::default();
     let missing: Option<f64> = std::env::var("MISSING")
         .ok()
         .map(|v| v.parse().expect("missing"));

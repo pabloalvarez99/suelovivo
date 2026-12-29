@@ -1,5 +1,9 @@
 # Sudden steps between two passes
 
+The `steps` and `sudden` tables here were measured with the straight-line rate,
+at commit 82b4bce, and reproduce there. Since then a history under 360 days gets
+no rate at all, so on these short stacks the program no longer says "still".
+
 ## The negative result
 
 A block with a sharp edge that drops by a whole number of cycles (27.7 mm in

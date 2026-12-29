@@ -34,3 +34,56 @@ change and its measurement.
 - Reported too: the worst single phase, the median half width, false alarms on
   still ground, and how often bowls of 5, 10 and 20 mm a year are seen, against
   the straight line on the same histories.
+
+## Result
+
+It passes. Every history of 6 and 9 months got no rate. From 12 to 36 months,
+the lowest share over the cases that decide (no season, sine of 5 to 30 mm,
+seasonal air; all passes and winter gap; phases pooled):
+
+| months | all points | affected points | half width, mm/yr: yearly fit | straight line |
+|---|---|---|---|---|
+| 12 | 94.8 % | 93.4 % | 8.2 | 6.3 |
+| 15 | 94.1 % | 93.4 % | 5.0 | 4.9 |
+| 18 | 95.1 % | 95.5 % | 4.2 | 4.2 |
+| 21 | 94.8 % | 94.6 % | 3.9 | 3.7 |
+| 24 | 95.8 % | 95.8 % | 3.6 | 3.4 |
+| 30 | 95.9 % | 94.6 % | 2.8 | 2.8 |
+| 36 | 96.0 % | 95.9 % | 2.6 | 2.5 |
+
+(Half widths are medians with no season and every pass.) On the same histories
+the straight line goes down to 74.6 % of all points and 50.0 % of the affected
+ones at 12 months, and 51.4 % at 24. Its worst single phase reaches 0 %.
+
+The two seasons that are not a sine:
+
+| 15 mm peak, affected points | 12 months, all passes | 12 months, winter gap | 15 to 36 months | worst single phase |
+|---|---|---|---|---|
+| with a half-year harmonic | **77.2 %** | **87.3 %** | 94.4 % or more | 58.1 % |
+| fast fall, slow recovery | 95.6 % | 96.0 % | 93.5 % or more | 87.2 % |
+
+So, as the rule says: **the margin holds for a regular yearly motion only.**
+
+The price is what one year of data can see. With every pass and 12 months, a
+bowl of 5 mm a year is seen at 4.2 % of its points (36.6 % with the straight
+line) and one of 10 mm at 83.8 % (88.8 %). From 15 months the two are within
+6 points of each other when no pass is missing.
+
+What this does not test:
+
+- The five sine amplitudes give the same figures, and so do the four phases. The
+  season is added to the simulated displacements and a yearly sine and cosine
+  remove it exactly, so this is one check, not five. The season never goes
+  through unwrapping: a motion fast enough to break it is not covered here.
+- A season that changes from year to year, or a motion that starts, stops or
+  speeds up within the history.
+- Real images.
+
+To repeat it, with `dir/full` and `dir/winter` made by the `detect` example:
+
+    DUMP=dir/full   FIRST=31 cargo run --release -p suelovivo-timeseries --example detect -- 8
+    DUMP=dir/winter FIRST=31 MISSING=0 cargo run --release -p suelovivo-timeseries --example detect -- 8
+    cargo run --release -p suelovivo-timeseries --example attack -- dir
+
+The straight-line figures come from the same `attack` program built against
+commit 82b4bce.
