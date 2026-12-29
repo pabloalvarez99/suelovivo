@@ -32,4 +32,18 @@ Seconds per stage, shortest of three runs; amplitude includes the trial resampli
 | 1500×5400 | 8.1 | 0.54 | 0.79 | 0.44 | 0.18 | 0.25 | 0.07 | 2.27 | 325 |
 | 1500×10800 | 16.2 | 0.69 | 1.44 | 0.99 | 0.32 | 0.68 | 0.15 | 4.27 | 592 |
 
-The FFT and the resampler are scalar code; no explicit SIMD yet.
+The FFT advances eight rows or columns together, which the compiler turns into
+SIMD without `unsafe` and with the same bits as one at a time. `cargo run
+--release -p suelovivo-interferometry --example fft_scale`, same machine,
+nanoseconds per point and transform:
+
+| size | one at a time, before | eight together |
+|---|---|---|
+| 32×32 | 25.7 | 12.9 |
+| 64×64 | 23.8 | 9.8 |
+| 128×128 | 21.5 | 13.1 |
+| 256×256 | 23.2 | 15.0 |
+| 512×512 | 28.1 | 14.3 |
+
+The FFT is a small part of the chain above, which changes little. The resampler
+is still scalar, and the WebAssembly build does not enable `simd128`.
