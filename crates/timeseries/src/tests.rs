@@ -347,8 +347,8 @@ fn a_hole_of_zeros_in_the_middle_is_not_still_ground() {
         })
         .collect();
     let got = net.invert(&obs, &vec![1.0; obs.len()]).unwrap();
-    for d in 0..46 {
-        assert!(!hole(d) || got.displacement[d].is_nan(), "date {d}");
+    for (d, v) in got.displacement.iter().enumerate() {
+        assert!(!hole(d) || v.is_nan(), "date {d}");
     }
     // The sides of the hole are not tied to each other: nothing after it, and
     // under a year of passes before it, so no rate at all.
