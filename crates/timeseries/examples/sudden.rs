@@ -1,6 +1,8 @@
 //! What a sudden step between two passes shows, and whether a second orbit
 //! with another incidence reveals it. The rules are in `docs/sudden-steps.md`.
 //!
+//! Its results are from commit 82b4bce: 8 dates no longer give a rate.
+//!
 //! `cargo run --release -p suelovivo-timeseries --example sudden -- [seeds]`
 
 use std::f64::consts::{PI, TAU};

@@ -57,16 +57,13 @@ fn recovers_a_history_despite_unwrapping_errors() {
     for (d, day) in got.displacement.iter().zip(&net.days) {
         assert!((d - truth(*day)).abs() < 5e-4, "{day}: {d}");
     }
-    let expected = rate(
-        &net.days,
-        &net.days.iter().map(|&d| truth(d)).collect::<Vec<_>>(),
-    );
-    assert!((got.velocity - expected.0).abs() < 2e-4);
+    // The seasonal swing is not part of the rate.
+    assert!((got.velocity + 0.020).abs() < 2e-4);
 }
 
 #[test]
 fn the_stated_sigma_matches_the_scatter_of_repeated_noisy_runs() {
-    let net = network(30);
+    let net = network(46);
     let line: Vec<f64> = net.days.iter().map(|d| 0.01 * d / YEAR).collect();
     let mut gauss = gaussian(11);
     let (mut error2, mut stated2) = (0.0, 0.0);
@@ -89,8 +86,9 @@ fn the_stated_sigma_matches_the_scatter_of_repeated_noisy_runs() {
 
 #[test]
 fn the_interval_covers_the_truth_95_times_in_100_with_few_dates() {
-    for dates in [3, 5, 14] {
-        let net = network(dates);
+    for (dates, apart) in [(5, 90.0), (7, 60.0), (14, 30.0)] {
+        let mut net = network(dates);
+        net.days = (0..dates).map(|i| apart * i as f64).collect();
         let line: Vec<f64> = net.days.iter().map(|d| 0.01 * d / YEAR).collect();
         let mut gauss = gaussian(5);
         let runs = 4000;
@@ -241,12 +239,8 @@ fn no_margin_is_absurd_when_pairs_are_rejected() {
 /// A limit of the method, not a feature: keep it stated wherever rates are shown.
 #[test]
 fn cycles_that_belong_to_dates_read_as_motion() {
-    let net = Network {
-        days: (0..4).map(|d| f64::from(d) * 12.0).collect(),
-        pairs: (0..4)
-            .flat_map(|first| (first + 1..4).map(move |second| Pair { first, second }))
-            .collect(),
-    };
+    // A year of passes, each tied to the three before it.
+    let net = network(31);
     let phase: Vec<Raster<f32>> = net
         .pairs
         .iter()
@@ -257,7 +251,8 @@ fn cycles_that_belong_to_dates_read_as_motion() {
         })
         .collect();
     let closure = closure_errors(&net, &phase);
-    assert_eq!((closure.tested.data[0], closure.failed.data[0]), (4, 0));
+    assert!(closure.tested.data[0] > 0);
+    assert_eq!(closure.failed.data[0], 0);
     let flat: Vec<f32> = phase.iter().map(|r| r.data[0]).collect();
     // One cycle of C band is half a wavelength of motion; here, every 12 days.
     let cycle = 0.055_465_76 / 2.0;
@@ -269,4 +264,39 @@ fn cycles_that_belong_to_dates_read_as_motion() {
     let rate = cycle / 12.0 * 365.25;
     assert!((got.velocity.abs() - rate).abs() < 1e-4, "{}", got.velocity);
     assert!(got.velocity_ci95 < 1e-6, "{}", got.velocity_ci95);
+}
+
+#[test]
+fn a_yearly_cycle_is_not_taken_for_a_trend() {
+    // A year and a half of a 30 mm swing on top of 10 mm a year, from several
+    // phases: a straight line reads it as a different rate, well outside.
+    let mut net = network(46);
+    net.pairs.retain(|p| p.second - p.first <= 2);
+    for phase in 0..8 {
+        let at = |day: f64| {
+            0.01 * day / YEAR
+                + 0.03 * (std::f64::consts::TAU * (day / YEAR + f64::from(phase) / 8.0)).sin()
+        };
+        let obs: Vec<f64> = net
+            .pairs
+            .iter()
+            .map(|p| at(net.days[p.second]) - at(net.days[p.first]))
+            .collect();
+        let got = net.invert(&obs, &vec![1.0; obs.len()]).unwrap();
+        assert!((got.velocity - 0.01).abs() < 1e-9, "{}", got.velocity);
+    }
+}
+
+#[test]
+fn under_a_year_there_is_no_rate() {
+    for (dates, rated) in [(30, false), (31, true)] {
+        let net = network(dates);
+        let got = net
+            .invert(&observations(&net), &vec![1.0; net.pairs.len()])
+            .unwrap();
+        assert_eq!(got.span, 12.0 * (dates - 1) as f64);
+        assert_eq!(got.velocity.is_finite(), rated, "{dates}");
+        assert_eq!(got.velocity_ci95.is_finite(), rated, "{dates}");
+        assert!(got.displacement.iter().all(|v| v.is_finite()));
+    }
 }

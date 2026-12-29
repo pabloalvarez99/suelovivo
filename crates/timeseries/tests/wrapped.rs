@@ -1,5 +1,5 @@
 //! Wrapped interferograms to rates: what cannot be known must not read as still.
-//! Phase stacks without a radar simulation: 8 dates every 12 days, each tied to
+//! Phase stacks without a radar simulation: 8 dates every 60 days, each tied to
 //! the two before it, a little noise per interferogram.
 
 use std::f64::consts::{PI, TAU};
@@ -11,7 +11,7 @@ const WAVELENGTH: f64 = 0.055_465_76;
 
 fn network() -> Network {
     Network {
-        days: (0..8).map(|d| 12.0 * f64::from(d)).collect(),
+        days: (0..8).map(|d| 60.0 * f64::from(d)).collect(),
         pairs: (1..8_usize)
             .flat_map(|second| {
                 (second.saturating_sub(2)..second).map(move |first| Pair { first, second })
@@ -20,7 +20,7 @@ fn network() -> Network {
     }
 }
 
-/// `cycles(x, y)` of phase gained every 12 days, coherence `quality(x, y)`,
+/// `cycles(x, y)` of phase gained from one date to the next, coherence `quality(x, y)`,
 /// and the left fifth of the grid known to be still.
 fn solve(cycles: impl Fn(f64, f64) -> f64, quality: impl Fn(f64, f64) -> f32) -> (Series, Closure) {
     let network = network();
@@ -57,9 +57,9 @@ fn solve(cycles: impl Fn(f64, f64) -> f64, quality: impl Fn(f64, f64) -> f32) ->
     invert_wrapped(&network, &phase, &coherence, WAVELENGTH, &still)
 }
 
-/// m/year toward the satellite of ground gaining `cycles` every 12 days.
+/// m/year toward the satellite of ground gaining `cycles` from date to date.
 fn rate(cycles: f64) -> f64 {
-    -cycles * WAVELENGTH / 2.0 / 12.0 * 365.25
+    -cycles * WAVELENGTH / 2.0 / 60.0 * 365.25
 }
 
 /// Distance from a point right of the middle.
@@ -87,7 +87,7 @@ fn check(series: &Series, cycles: impl Fn(f64, f64) -> f64, near: f64) -> usize 
 
 #[test]
 fn a_narrow_fast_bowl_is_right_or_unknown() {
-    // Peaks in cycles every 12 days: the last one is faster than can be sampled.
+    // Peaks in cycles from date to date: the last one is faster than can be sampled.
     for (peak, least) in [(0.2, 150), (0.45, 40), (1.5, 0), (4.0, 0)] {
         let bowl = move |x: f64, y: f64| peak * (-(from_centre(x, y) / 5.0).powi(2)).exp();
         let (series, _) = solve(bowl, |_, _| 0.9);

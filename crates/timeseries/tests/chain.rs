@@ -10,7 +10,7 @@ use suelovivo_timeseries::{Network, Pair, invert_stack, reference_to};
 use suelovivo_types::{Raster, Slc};
 
 const LOOKS: (usize, usize) = (4, 16);
-const DATES: usize = 10;
+const DATES: usize = 16;
 const DAYS: f64 = 24.0;
 
 fn rms(values: &[f64]) -> f64 {
@@ -121,6 +121,7 @@ fn run(seed: u64) -> Score {
     // The simple method: add the consecutive interferograms and divide by time.
     let (mut error, mut simple, mut covered, mut half) = (Vec::new(), Vec::new(), 0, 0.0);
     let mut peak = (0.0f64, 0.0f64);
+    let mut unknown = 0;
     for j in 4..height - 4 {
         for i in 3..width - 3 {
             let k = j * width + i;
@@ -128,7 +129,10 @@ fn run(seed: u64) -> Score {
                 f64::from(series.velocity.data[k]),
                 f64::from(expected.data[k]),
             );
-            assert!(got.is_finite(), "no rate at {j},{i}");
+            if !got.is_finite() {
+                unknown += 1;
+                continue;
+            }
             let ci = f64::from(series.velocity_ci95.data[k]);
             let sum: f64 = observations[..DATES - 1]
                 .iter()
@@ -144,9 +148,12 @@ fn run(seed: u64) -> Score {
         }
     }
     let n = error.len() as f64;
+    // Where the noise reaches half a wavelength a date hangs only from rejected
+    // pairs and there is no rate: rare, and never a wrong one.
+    assert!(unknown * 100 <= error.len(), "{unknown} without a rate");
     println!(
         "seed {seed}: rate rms {:.1} mm/yr, simple {:.1}, mean half width {:.1}, \
-         coverage {:.3}, peak {:.1} recovered {:.1}",
+         coverage {:.3}, peak {:.1} recovered {:.1}, {unknown} without a rate",
         rms(&error) * 1e3,
         rms(&simple) * 1e3,
         half / n * 1e3,

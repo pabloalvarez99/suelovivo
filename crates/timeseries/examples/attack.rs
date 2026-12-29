@@ -1,9 +1,10 @@
-//! Tries to break the margin of the rate. The rule is in
-//! `docs/margin-attack.md`.
+//! Tries to break the margin of the rate, seasons included. The rule is in
+//! `docs/seasonal-fit.md`. The first attack, `docs/margin-attack.md`, ran the
+//! version of this program at commit 82b4bce.
 //!
-//! The histories come from `detect` with `DUMP` set, as three directories:
-//! `dir/full`, `dir/winter` (`MISSING=0`) and `dir/thin` (`MISSING=0.3`), each
-//! holding `seedN`.
+//! The histories come from `detect` with `DUMP` set, seeds 31 to 38, as two
+//! directories: `dir/full` and `dir/winter` (`MISSING=0`), each holding
+//! `seedN`.
 //!
 //! `cargo run --release -p suelovivo-timeseries --example attack -- dir`
 
@@ -12,7 +13,9 @@ use std::path::Path;
 use suelovivo_timeseries::{Network, Pair, invert_stack};
 use suelovivo_types::Raster;
 
-const MONTHS: [f64; 3] = [6.0, 12.0, 24.0];
+const MONTHS: [f64; 9] = [6.0, 9.0, 12.0, 15.0, 18.0, 21.0, 24.0, 30.0, 36.0];
+/// Starts of the yearly cycle tried, in years.
+const PHASES: [f64; 4] = [0.0, 0.25, 0.5, 0.75];
 /// Centre and radius of the ground that moves with the seasons, m.
 const PATCH: (f64, f64, f64) = (300.0, 0.0, 600.0);
 
@@ -86,28 +89,71 @@ fn load(dir: &Path) -> History {
     }
 }
 
+/// Form of the yearly cycle of the ground.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Shape {
+    #[default]
+    Sine,
+    /// With a half-year harmonic of 30 %.
+    Harmonic,
+    /// Three months falling, nine recovering.
+    FastFall,
+}
+
+impl Shape {
+    /// Between -1 and 1, `years` from the start of a cycle.
+    fn at(self, years: f64) -> f64 {
+        let u = years - years.floor();
+        let harmonic = |u: f64| (TAU * u).sin() + 0.3 * (2.0 * TAU * u).sin();
+        match self {
+            Shape::Sine => (TAU * u).sin(),
+            Shape::Harmonic => {
+                let peak = (0..3600)
+                    .map(|i| harmonic(f64::from(i) / 3600.0).abs())
+                    .fold(0.0, f64::max);
+                harmonic(u) / peak
+            }
+            Shape::FastFall if u < 0.25 => 1.0 - 8.0 * u,
+            Shape::FastFall => -1.0 + (u - 0.25) * 8.0 / 3.0,
+        }
+    }
+}
+
 /// What is added to the ground truth of one history.
 #[derive(Clone, Copy, Default)]
 struct Attack {
     /// Delay per metre of height: its random spread and its yearly swing.
     air_random: f64,
     air_yearly: f64,
-    /// Amplitude of the yearly motion of the patch, m.
+    /// Peak of the yearly motion of the patch, m, and its form.
     season: f64,
+    shape: Shape,
 }
 
-type Case<'a> = (&'a str, &'a [(u64, History)], Attack);
-
-/// One row of the table, summed over seeds.
-#[derive(Default)]
+/// One cell of the tables, summed over seeds.
+#[derive(Default, Clone)]
 struct Tally {
     all: (usize, usize),
     affected: (usize, usize),
-    /// Against the slope the true motion has over the dates used.
-    slope: (usize, usize),
     false_alarms: (usize, usize),
-    no_margin: (usize, usize),
+    seen: [(usize, usize); 3],
     half_widths: Vec<f64>,
+}
+
+impl Tally {
+    fn merge(&mut self, other: &Tally) {
+        let sum = |a: &mut (usize, usize), b: (usize, usize)| {
+            a.0 += b.0;
+            a.1 += b.1;
+        };
+        sum(&mut self.all, other.all);
+        sum(&mut self.affected, other.affected);
+        sum(&mut self.false_alarms, other.false_alarms);
+        for (a, &b) in self.seen.iter_mut().zip(&other.seen) {
+            sum(a, b);
+        }
+        self.half_widths.extend(&other.half_widths);
+    }
 }
 
 fn add(t: &mut (usize, usize), hit: bool) {
@@ -115,19 +161,7 @@ fn add(t: &mut (usize, usize), hit: bool) {
     t.1 += 1;
 }
 
-fn slope(days: &[f64], values: &[f64]) -> f64 {
-    let n = days.len() as f64;
-    let mean = days.iter().sum::<f64>() / n / 365.25;
-    let (mut top, mut bottom) = (0.0, 0.0);
-    for (d, v) in days.iter().zip(values) {
-        let t = d / 365.25 - mean;
-        top += t * v;
-        bottom += t * t;
-    }
-    top / bottom
-}
-
-fn run(history: &History, seed: u64, attack: Attack, tallies: &mut [Tally; 3]) {
+fn run(history: &History, seed: u64, attack: Attack, phase: f64, tallies: &mut [Tally]) {
     let mut state = seed.wrapping_mul(0xd129_8a7c_4f35_9b61) | 1;
     let mut uniform = move || {
         state ^= state << 13;
@@ -135,15 +169,13 @@ fn run(history: &History, seed: u64, attack: Attack, tallies: &mut [Tally; 3]) {
         state ^= state << 17;
         (state >> 11) as f64 / (1u64 << 53) as f64
     };
-    let air_phase = TAU * uniform();
-    let season_phase = TAU * uniform();
     // Delay per metre of height on each date.
     let gradient: Vec<f64> = history
         .days
         .iter()
         .map(|day| {
             let normal = (-2.0 * (1.0 - uniform()).ln()).sqrt() * (TAU * uniform()).cos();
-            attack.air_random * normal + attack.air_yearly * (TAU * day / 365.25 + air_phase).sin()
+            attack.air_random * normal + attack.air_yearly * (TAU * (day / 365.25 + phase)).sin()
         })
         .collect();
     let cells = history.width * history.height;
@@ -157,11 +189,14 @@ fn run(history: &History, seed: u64, attack: Attack, tallies: &mut [Tally; 3]) {
         .map(|k| (-from_patch(k).powi(2) / (2.0 * PATCH.2 * PATCH.2)).exp())
         .collect();
     let shape_still = mean_of(&|k| shape[k]);
-    let swing =
-        |date: usize| attack.season * (TAU * history.days[date] / 365.25 + season_phase).sin();
+    let swings: Vec<f64> = history
+        .days
+        .iter()
+        .map(|day| attack.season * attack.shape.at(day / 365.25 + phase))
+        .collect();
     // Both additions relative to the still area, like the observations.
     let added = |date: usize, k: usize| {
-        gradient[date] * (f64::from(up[k]) - base) + swing(date) * (shape[k] - shape_still)
+        gradient[date] * (f64::from(up[k]) - base) + swings[date] * (shape[k] - shape_still)
     };
     let observations: Vec<Raster<f32>> = history
         .observations
@@ -178,7 +213,7 @@ fn run(history: &History, seed: u64, attack: Attack, tallies: &mut [Tally; 3]) {
         })
         .collect();
 
-    for (&months, tally) in MONTHS.iter().zip(tallies) {
+    for (&months, tally) in MONTHS.iter().zip(tallies.iter_mut()) {
         let length = history
             .days
             .iter()
@@ -189,31 +224,23 @@ fn run(history: &History, seed: u64, attack: Attack, tallies: &mut [Tally; 3]) {
             .iter()
             .take_while(|p| p.second < length)
             .count();
-        let days = &history.days[..length];
         let series = invert_stack(
             &Network {
-                days: days.to_vec(),
+                days: history.days[..length].to_vec(),
                 pairs: history.pairs[..count].to_vec(),
             },
             &observations[..count],
             &history.coherence[..count],
         );
-        let swings: Vec<f64> = (0..length).map(swing).collect();
-        let swing_slope = slope(days, &swings);
         for j in 4..history.height - 4 {
             for i in 3..history.width - 3 {
                 let k = j * history.width + i;
-                if series.dates.data[k] < 3 {
-                    continue;
-                }
                 let got = f64::from(series.velocity.data[k]);
                 let ci = f64::from(series.velocity_ci95.data[k]);
-                add(&mut tally.no_margin, !ci.is_finite());
-                if !ci.is_finite() {
+                if series.dates.data[k] < 3 || !ci.is_finite() {
                     continue;
                 }
-                let want = f64::from(history.truth[k]);
-                let hit = (got - want).abs() <= ci;
+                let hit = (got - f64::from(history.truth[k])).abs() <= ci;
                 add(&mut tally.all, hit);
                 tally.half_widths.push(ci);
                 let relief = attack.air_random != 0.0 && (f64::from(up[k]) - base).abs() >= 100.0;
@@ -221,108 +248,122 @@ fn run(history: &History, seed: u64, attack: Attack, tallies: &mut [Tally; 3]) {
                 if relief || patch {
                     add(&mut tally.affected, hit);
                 }
-                if attack.season != 0.0 {
-                    let moving = want + swing_slope * (shape[k] - shape_still);
-                    add(&mut tally.slope, (got - moving).abs() <= ci);
-                }
                 if history.marks[k] & 2 != 0 {
                     add(&mut tally.false_alarms, got.abs() > ci);
+                }
+                for (b, seen) in tally.seen.iter_mut().enumerate() {
+                    if history.marks[k] & (4 << b) != 0 {
+                        add(seen, got < -ci);
+                    }
                 }
             }
         }
     }
 }
 
+fn percent(t: (usize, usize)) -> String {
+    if t.1 == 0 {
+        "-".to_string()
+    } else {
+        format!("{:.1} %", 100.0 * t.0 as f64 / t.1 as f64)
+    }
+}
+
+/// The lowest share among the phases.
+fn worst(parts: &[Vec<Tally>], length: usize, of: fn(&Tally) -> (usize, usize)) -> String {
+    parts
+        .iter()
+        .map(|p| of(&p[length]))
+        .filter(|t| t.1 > 0)
+        .min_by(|a, b| (a.0 * b.1).cmp(&(b.0 * a.1)))
+        .map_or("-".to_string(), percent)
+}
+
 fn main() {
     let root = std::env::args().nth(1).expect("directory of dumps");
     let root = Path::new(&root);
     let load_all = |name: &str| -> Vec<(u64, History)> {
-        (21..=26)
+        (31..=38)
             .map(|seed| (seed, load(&root.join(name).join(format!("seed{seed}")))))
             .collect()
     };
-    let full = load_all("full");
-    let winter = load_all("winter");
-    let thin = load_all("thin");
     let none = Attack::default();
-    let mild = Attack {
-        air_random: 2e-5,
+    let ground = |season: f64, shape: Shape| Attack {
+        season,
+        shape,
         ..none
     };
-    let cases: [Case; 9] = [
-        ("none", &full, none),
-        ("air follows relief, mild", &full, mild),
+    let cases = [
+        ("no season", none),
+        ("sine 5 mm", ground(0.005, Shape::Sine)),
+        ("sine 10 mm", ground(0.010, Shape::Sine)),
+        ("sine 15 mm", ground(0.015, Shape::Sine)),
+        ("sine 30 mm", ground(0.030, Shape::Sine)),
         (
-            "air follows relief, strong",
-            &full,
+            "seasonal air",
             Attack {
-                air_random: 5e-5,
-                ..none
-            },
-        ),
-        (
-            "air follows relief, seasonal",
-            &full,
-            Attack {
+                air_random: 2e-5,
                 air_yearly: 3e-5,
-                ..mild
-            },
-        ),
-        ("no winter images", &winter, none),
-        ("no winter, 30 % lost", &thin, none),
-        (
-            "seasonal ground, 5 mm",
-            &full,
-            Attack {
-                season: 0.005,
                 ..none
             },
         ),
-        (
-            "seasonal ground, 15 mm",
-            &full,
-            Attack {
-                season: 0.015,
-                ..none
-            },
-        ),
-        (
-            "all together",
-            &winter,
-            Attack {
-                air_yearly: 3e-5,
-                season: 0.005,
-                ..mild
-            },
-        ),
+        ("harmonic 15 mm", ground(0.015, Shape::Harmonic)),
+        ("fast fall 15 mm", ground(0.015, Shape::FastFall)),
     ];
-    let percent = |t: (usize, usize)| {
-        if t.1 == 0 {
-            "-".to_string()
-        } else {
-            format!("{:.1} %", 100.0 * t.0 as f64 / t.1 as f64)
-        }
-    };
     println!(
-        "| attack | months | truth inside, all | truth inside, affected | against the slope seen | false alarms | median half width, mm/yr | no margin |"
+        "| case | months | truth inside, all | affected | worst phase, all | worst phase, affected | false alarms | median half width, mm/yr | points with a rate |"
     );
-    println!("|---|---|---|---|---|---|---|---|");
-    for (name, histories, attack) in cases {
-        let mut tallies: [Tally; 3] = Default::default();
-        for (seed, history) in histories {
-            run(history, *seed, attack, &mut tallies);
+    println!("|---|---|---|---|---|---|---|---|---|");
+    let mut detection = Vec::new();
+    for dates in ["full", "winter"] {
+        let histories = load_all(dates);
+        for (name, attack) in cases {
+            let phases = if attack.season == 0.0 && attack.air_yearly == 0.0 {
+                &PHASES[..1]
+            } else {
+                &PHASES[..]
+            };
+            let parts: Vec<Vec<Tally>> = phases
+                .iter()
+                .map(|&phase| {
+                    let mut tallies = vec![Tally::default(); MONTHS.len()];
+                    for (seed, history) in &histories {
+                        run(history, *seed, attack, phase, &mut tallies);
+                    }
+                    tallies
+                })
+                .collect();
+            for (length, months) in MONTHS.iter().enumerate() {
+                let mut t = Tally::default();
+                for part in &parts {
+                    t.merge(&part[length]);
+                }
+                t.half_widths.sort_by(f64::total_cmp);
+                let half = t.half_widths.get(t.half_widths.len() / 2);
+                println!(
+                    "| {name}, {dates} | {months:.0} | {} | {} | {} | {} | {} | {} | {} |",
+                    percent(t.all),
+                    percent(t.affected),
+                    worst(&parts, length, |t| t.all),
+                    worst(&parts, length, |t| t.affected),
+                    percent(t.false_alarms),
+                    half.map_or("-".to_string(), |h| format!("{:.1}", h * 1e3)),
+                    t.all.1,
+                );
+                if attack.season == 0.0 && attack.air_yearly == 0.0 {
+                    detection.push(format!(
+                        "| {dates} | {months:.0} | {} | {} | {} |",
+                        percent(t.seen[0]),
+                        percent(t.seen[1]),
+                        percent(t.seen[2]),
+                    ));
+                }
+            }
         }
-        for (months, mut t) in MONTHS.iter().zip(tallies) {
-            t.half_widths.sort_by(f64::total_cmp);
-            println!(
-                "| {name} | {months:.0} | {} | {} | {} | {} | {:.1} | {} |",
-                percent(t.all),
-                percent(t.affected),
-                percent(t.slope),
-                percent(t.false_alarms),
-                t.half_widths[t.half_widths.len() / 2] * 1e3,
-                percent(t.no_margin),
-            );
-        }
+    }
+    println!("\n| dates | months | 5 mm/yr seen | 10 mm/yr seen | 20 mm/yr seen |");
+    println!("|---|---|---|---|---|");
+    for row in detection {
+        println!("{row}");
     }
 }

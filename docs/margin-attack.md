@@ -1,5 +1,8 @@
 # Trying to break the rate margin
 
+This measures the straight-line rate, as it was at commit 82b4bce. What
+replaced it, and how it does, is in [seasonal-fit.md](seasonal-fit.md).
+
 The page says the truth falls inside the margin in about 95 of 100 points. That
 was measured with atmosphere drawn afresh on every pass, a pass every 12 days
 and steady motion. This tries what that left out.
