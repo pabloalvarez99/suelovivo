@@ -15,6 +15,8 @@ pub struct Interferogram {
     /// Centre of each output pixel, degrees.
     pub latitude: Raster<f64>,
     pub longitude: Raster<f64>,
+    /// Terrain height above the ellipsoid at each output pixel, m.
+    pub height: Raster<f32>,
 }
 
 /// `reference · conj(secondary)` averaged over blocks of `looks` (lines,
@@ -57,6 +59,7 @@ pub fn interferogram(
         coherence: Raster::new(width, height),
         latitude: Raster::new(width, height),
         longitude: Raster::new(width, height),
+        height: Raster::new(width, height),
     };
     for (k, &[re, im, p1, p2]) in cells.data.iter().enumerate() {
         let (i, j) = (k % width, k / width);
@@ -66,6 +69,7 @@ pub fn interferogram(
         );
         out.latitude.data[k] = node.lat;
         out.longitude.data[k] = node.lon;
+        out.height.data[k] = node.height as f32;
         let power = (p1 * p2).sqrt();
         (out.phase.data[k], out.coherence.data[k]) = if power > 0.0 {
             (

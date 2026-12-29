@@ -327,3 +327,46 @@ fn measures_a_coregistration_error_and_corrects_it() {
     let (before, after) = (coherence_of((0.0, 0.0)), coherence_of(shift));
     assert!(after > 0.95 && after > before + 0.1, "{before} -> {after}");
 }
+
+#[test]
+fn geocoded_output_is_north_up_and_in_place() {
+    let p = pair((0.0, 0.0));
+    let map = GeometryMap::new(&p.reference, &p.secondary, &p.dem, 4, 8);
+    let secondary = resample_secondary(&p.reference, &p.secondary, &map, (0.0, 0.0));
+    let out = interferogram(&p.reference, &secondary, &map, (2, 8));
+    let grid = geocode(&out, 30.0).unwrap();
+    let [west, south, east, north] = grid.bounds;
+    let (w, h) = (grid.height.width, grid.height.height);
+    let mut seen = 0;
+    for j in 0..h {
+        for i in 0..w {
+            let v = grid.height.data[j * w + i];
+            if v.is_finite() {
+                let lat = north - (j as f64 + 0.5) * (north - south) / h as f64;
+                let lon = west + (i as f64 + 0.5) * (east - west) / w as f64;
+                assert!(
+                    (f64::from(v) - hill(lat, lon)).abs() < 5.0,
+                    "{v} at {lat} {lon}"
+                );
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen > w * h / 2, "{seen} of {}", w * h);
+    // Seen from the east by a southbound right-looking radar.
+    let g = &p.reference.geometry;
+    let los = line_of_sight(
+        g,
+        Geodetic {
+            lat: -31.5,
+            lon: -71.3,
+            height: 1000.0,
+        },
+    )
+    .unwrap();
+    assert!(
+        los[0] > 0.4 && los[1].abs() < 0.1 && los[2] > 0.7,
+        "{los:?}"
+    );
+    assert!((los.iter().map(|v| v * v).sum::<f64>() - 1.0).abs() < 1e-9);
+}
