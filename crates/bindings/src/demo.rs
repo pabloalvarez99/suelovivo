@@ -4,7 +4,7 @@
 
 use std::f64::consts::{PI, TAU};
 
-use crate::scene::{Layer, Scene};
+use crate::scene::{Layer, Scene, Source};
 
 /// Sentinel-1 radar wavelength, metres.
 pub const WAVELENGTH_M: f64 = 0.055_465_76;
@@ -134,7 +134,7 @@ pub fn scene(size: usize, seed: u64) -> Scene {
     }
     Scene {
         id: "synthetic-mogi".to_owned(),
-        synthetic: true,
+        source: Source::Synthetic,
         title_es: "Ejemplo inventado: un cerro que se hincha".to_owned(),
         title_en: "Invented example: a swelling hill".to_owned(),
         width: size,

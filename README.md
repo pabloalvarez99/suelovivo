@@ -24,6 +24,21 @@ npm run dev       # http://127.0.0.1:5173
 
 `./ci.sh` runs every check.
 
+## Size against time and memory
+
+Redraw of one map, one thread, `cd web && npm run bench` (AMD Ryzen 7 7700X,
+Node 22, filled test layers; a phone will be several times slower, not yet measured):
+
+| grid side | pixels | ms | WebAssembly MiB |
+|---:|---:|---:|---:|
+| 256 | 65,536 | 2 | 2 |
+| 512 | 262,144 | 8 | 6 |
+| 1024 | 1,048,576 | 32 | 19 |
+| 2048 | 4,194,304 | 122 | 70 |
+| 4096 | 16,777,216 | 544 | 274 |
+
+Areas much above 1024 cells a side will need tiles.
+
 ## Layout
 
 - `crates/bindings`: scene format, renderer, WebAssembly interface, demo scene.

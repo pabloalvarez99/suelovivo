@@ -132,10 +132,31 @@ pub fn decode(layer: Layer, bytes: &[u8], i: usize) -> Option<f64> {
     Some(q * layer.scale())
 }
 
+/// Where the values come from, which decides what the page may claim.
+pub enum Source {
+    /// Invented by a program; has no place and no date.
+    Synthetic,
+    Observed {
+        /// Acquisition times of the reference and secondary passes, UTC,
+        /// as `YYYY-MM-DDTHH:MM:SSZ`.
+        dates: [String; 2],
+        /// West, south, east, north, WGS84 degrees.
+        bounds: [f64; 4],
+        validation: Validation,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Validation {
+    None,
+    Gps,
+    GpsAndGeologist,
+}
+
 /// A scene in memory, in physical units.
 pub struct Scene {
     pub id: String,
-    pub synthetic: bool,
+    pub source: Source,
     pub title_es: String,
     pub title_en: String,
     pub width: usize,
@@ -166,19 +187,47 @@ fn quote(s: &str) -> String {
 }
 
 impl Scene {
-    /// Writes `scene.json` and one file per layer. Only synthetic scenes are
-    /// supported for now: observed ones also need dates and bounds.
-    pub fn write(&self, dir: &Path) -> io::Result<()> {
-        let invalid = |m: &str| io::Error::new(io::ErrorKind::InvalidInput, m.to_owned());
-        if !self.synthetic {
-            return Err(invalid("observed scenes are not supported yet"));
+    /// Refuses a scene the page would show wrongly.
+    fn check(&self) -> Result<(), &'static str> {
+        let has = |l: Layer| self.layers.iter().any(|(k, _)| *k == l);
+        if !(has(Layer::Phase) && has(Layer::Coherence) && has(Layer::Height)) {
+            return Err("phase, coherence and height are required");
         }
+        if has(Layer::Los) != has(Layer::Sigma) {
+            return Err("displacement and its margin go together");
+        }
+        let cells = self.width.checked_mul(self.height);
+        if self.layers.iter().any(|(_, v)| Some(v.len()) != cells) {
+            return Err("layer size does not match the grid");
+        }
+        let numbers = [self.pixel_m, self.wavelength_m];
+        if !numbers.iter().all(|v| v.is_finite() && *v > 0.0)
+            || !self.los_enu.iter().all(|v| v.is_finite())
+        {
+            return Err("pixel size, wavelength and view direction must be numbers");
+        }
+        if let Source::Observed { dates, bounds, .. } = &self.source {
+            let [west, south, east, north] = *bounds;
+            if !(west < east && south < north) || !bounds.iter().all(|v| v.is_finite()) {
+                return Err("bounds must be west, south, east, north");
+            }
+            if dates.iter().any(|d| d.len() != 20 || !d.ends_with('Z')) {
+                return Err("dates must be YYYY-MM-DDTHH:MM:SSZ");
+            }
+            if self.attribution.is_empty() {
+                return Err("observed data needs attribution");
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes `scene.json` and one file per layer.
+    pub fn write(&self, dir: &Path) -> io::Result<()> {
+        self.check()
+            .map_err(|m| io::Error::new(io::ErrorKind::InvalidInput, m))?;
         fs::create_dir_all(dir)?;
         let mut layers = Vec::new();
         for (layer, values) in &self.layers {
-            if values.len() != self.width * self.height {
-                return Err(invalid("layer size does not match the grid"));
-            }
             let file = format!("{}.{}", layer.name(), layer.dtype().name());
             fs::write(dir.join(&file), encode(*layer, values))?;
             layers.push(format!(
@@ -190,11 +239,28 @@ impl Scene {
         }
         let attribution: Vec<String> = self.attribution.iter().map(|a| quote(a)).collect();
         let [e, n, u] = self.los_enu;
+        let (kind, bounds, dates, validation) = match &self.source {
+            Source::Synthetic => ("synthetic", "null".to_owned(), String::new(), "none"),
+            Source::Observed {
+                dates,
+                bounds: [w, s, e, n],
+                validation,
+            } => (
+                "observed",
+                format!("[{w}, {s}, {e}, {n}]"),
+                format!("{}, {}", quote(&dates[0]), quote(&dates[1])),
+                match validation {
+                    Validation::None => "none",
+                    Validation::Gps => "gps",
+                    Validation::GpsAndGeologist => "gps+geologist",
+                },
+            ),
+        };
         let json = format!(
-            "{{\n  \"version\": 1,\n  \"id\": {},\n  \"kind\": \"synthetic\",\n  \
+            "{{\n  \"version\": 1,\n  \"id\": {},\n  \"kind\": \"{kind}\",\n  \
              \"title\": {{\"es\": {}, \"en\": {}}},\n  \"width\": {}, \"height\": {},\n  \
-             \"pixel_m\": {},\n  \"bounds\": null,\n  \"wavelength_m\": {},\n  \
-             \"dates\": [],\n  \"los_enu\": [{e}, {n}, {u}],\n  \"validation\": \"none\",\n  \
+             \"pixel_m\": {},\n  \"bounds\": {bounds},\n  \"wavelength_m\": {},\n  \
+             \"dates\": [{dates}],\n  \"los_enu\": [{e}, {n}, {u}],\n  \"validation\": \"{validation}\",\n  \
              \"attribution\": [{}],\n  \"layers\": {{\n{}\n  }}\n}}\n",
             quote(&self.id),
             quote(&self.title_es),
@@ -213,6 +279,23 @@ impl Scene {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_scene_that_would_mislead_is_refused() {
+        let mut s = crate::demo::scene(4, 1);
+        assert_eq!(s.check(), Ok(()));
+        s.source = Source::Observed {
+            dates: ["2015-08-24T10:00:00Z".into(), "2015-09-17T10:00:00Z".into()],
+            bounds: [-72.0, -32.0, -71.0, -31.0],
+            validation: Validation::None,
+        };
+        assert!(s.check().is_err(), "observed data without attribution");
+        s.attribution
+            .push("Contains modified Copernicus Sentinel data 2015".into());
+        assert_eq!(s.check(), Ok(()));
+        s.layers.retain(|(l, _)| *l != Layer::Sigma);
+        assert!(s.check().is_err(), "millimetres without a margin");
+    }
 
     #[test]
     fn round_trip_stays_within_half_a_step() {

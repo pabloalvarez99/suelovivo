@@ -50,3 +50,8 @@ test("out of range and bad sizes are refused", () => {
   assert.equal(wasm.init(0, 5, 100), 0);
   assert.equal(wasm.init(100000, 5, 100), 0);
 });
+
+// PLAN: nothing observed is published without GPS validation and a geologist.
+test("nothing observed is published without full validation", () => {
+  assert.ok(manifest.kind === "synthetic" || manifest.validation === "gps+geologist");
+});
