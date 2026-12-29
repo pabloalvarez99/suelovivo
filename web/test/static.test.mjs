@@ -1,0 +1,33 @@
+// What the HTML says before any script runs is what the script would write.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { HOW } from "../src/how-text.ts";
+import { TEXT } from "../src/text.ts";
+
+const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
+
+/** Visible text of a fragment of HTML, with runs of space collapsed. */
+const plain = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+
+for (const [name, words] of [["index.html", TEXT], ["how.html", HOW]]) {
+  test(`${name}: the written text is the Spanish of the script`, () => {
+    const html = read(name);
+    let compared = 0;
+    for (const [, , key, text] of html.matchAll(/<(\w+)[^>]*\sdata-t="(\w+)"[^>]*>([^<]*)<\/\1>/g)) {
+      if (!text) continue;
+      assert.equal(text, words.es[key], key);
+      compared++;
+    }
+    assert.ok(compared >= 5, `only ${compared} compared`);
+  });
+
+  test(`${name}: without JavaScript the warnings are also there in English`, () => {
+    const english = [...read(name).matchAll(/<noscript>([\s\S]*?)<\/noscript>/g)].map((m) => plain(m[1])).join(" ");
+    const keys = name === "how.html" ? ["limits", "unvalidated", "official"] : ["short", "synthetic", "limits", "season", "sudden", "suddenExample", "unvalidated", "official", "nearText", "nearAsk"];
+    for (const key of keys) assert.ok(english.includes(words.en[key]), `${key} is missing`);
+    for (const site of ["senapred.cl", "sismologia.cl", "sernageomin.cl"]) {
+      assert.equal([...read(name).matchAll(/<noscript>[\s\S]*?<\/noscript>/g)].some((m) => m[0].includes(site)), true, site);
+    }
+  });
+}

@@ -126,7 +126,7 @@ after(async () => {
 });
 
 /** A fresh tab at the given screen size, with a way to run code in it. */
-async function open({ width, height, mobile, fontSize = 16, cpu = 1 }, { socket } = main, at = url) {
+async function open({ width, height, mobile, fontSize = 16, cpu = 1, script = true }, { socket } = main, at = url) {
   const { targetId } = await cdp(socket, "Target.createTarget", { url: "about:blank" });
   const { sessionId } = await cdp(socket, "Target.attachToTarget", { targetId, flatten: true });
   const call = (method, params) => cdp(socket, method, params, sessionId);
@@ -155,8 +155,9 @@ async function open({ width, height, mobile, fontSize = 16, cpu = 1 }, { socket 
   await call("Page.setFontSizes", { fontSizes: { standard: fontSize } });
   await call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
   await call("Emulation.setCPUThrottlingRate", { rate: cpu });
+  await call("Emulation.setScriptExecutionDisabled", { value: !script });
   await call("Page.navigate", { url: at });
-  await until('document.getElementById("key")?.textContent.length > 0', 600);
+  await until(script ? 'document.getElementById("key")?.textContent.length > 0' : 'document.readyState === "complete"', 600);
   const speak = async (lang) => {
     if (!(await run(`document.documentElement.lang.startsWith("${lang}")`))) await run('document.getElementById("lang").click()');
   };
@@ -197,7 +198,7 @@ const problem = (selector, anywhere = false, block = "") => `(() => {
 })()`;
 
 test("the list still covers every kind of protection", () => {
-  assert.deepEqual(guarded.texts.map((t) => t.kind).sort(), ["agency", "example-first", "limits", "nearby", "season", "short", "simulation", "sudden", "sudden-example", "unvalidated", "wait-limits", "whom-to-ask"]);
+  assert.deepEqual(guarded.texts.map((t) => t.kind).sort(), ["agency", "example-first", "limits", "nearby", "season", "short", "simulation", "slow", "sudden", "sudden-example", "unvalidated", "wait-limits", "whom-to-ask"]);
   for (const name of ["SENAPRED", "SERNAGEOMIN"]) assert.ok(guarded.links.some((l) => l.name === name), name);
 });
 
@@ -492,3 +493,27 @@ for (const wideFont of [false, true]) test(`on a phone the purpose, the short wa
   }
   await page.close();
 });
+
+for (const [screen, size] of Object.entries(screens)) {
+  test(`without JavaScript the warnings and official links can be read: ${screen}`, async () => {
+    const page = await open({ ...size, script: false });
+    const wrong = [];
+    for (const { selector, kind, es, en } of guarded.texts.filter((t) => !["example-first", "agency", "slow", "wait-limits", "sudden-example"].includes(t.kind))) {
+      const found = await page.run(problem(selector, true));
+      if (found) wrong.push(`${kind} ${found}`);
+      assert.ok(es && en);
+    }
+    const more = await page.run(problem('#short [data-t="more"]', true));
+    if (more) wrong.push(`the link to the warnings ${more}`);
+    assert.equal(await page.run(`getComputedStyle(document.querySelector('#short [data-t="more"]')).textDecorationLine`), "underline");
+    const english = await page.run('document.getElementById("warnings-en")?.innerText ?? ""');
+    for (const { kind, en } of guarded.texts.filter((t) => ["short", "limits", "season", "sudden", "unvalidated"].includes(t.kind))) {
+      if (!english.includes(en)) wrong.push(`${kind} is not there in English`);
+    }
+    for (const site of ["senapred.cl", "sernageomin.cl"]) {
+      assert.ok(await page.run(`[...document.querySelectorAll("#warnings-en a")].some((a) => a.href.includes("${site}") && a.checkVisibility())`), site);
+    }
+    assert.deepEqual(wrong, []);
+    await page.close();
+  });
+}

@@ -7,6 +7,8 @@
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="data:," />
     <title>suelovivo</title>
+    <!-- Without scripts these would be empty boxes and dead buttons. -->
+    <noscript><style>#lang, figure, .details, #why, .answer dl, .answer details { display: none; }</style></noscript>
   </head>
   <body>
     <header>
@@ -18,6 +20,10 @@
         <h1 data-t="question">¿Se está moviendo el suelo?</h1>
         <p id="purpose" data-t="purpose">Así lo mide un satélite (ejemplo inventado).</p>
         <p id="short" class="warning"><a href="#warnings"><span id="short-text" data-t="short">No avisa derrumbes. Si ves grietas nuevas, créeles.</span> <span data-t="more">Ver más</span></a></p>
+        <noscript>
+          <p>Esta página necesita JavaScript para dibujar el mapa. Las advertencias y los enlaces oficiales se leen igual.</p>
+          <p lang="en">This page needs JavaScript to draw the map. <a href="#warnings-en">Read the warnings and official links in English</a>.</p>
+        </noscript>
       </section>
 
       <figure>
@@ -48,11 +54,11 @@
 
       <section id="warnings" aria-labelledby="warnings-title">
         <h2 id="warnings-title" data-t="warnings">Antes de creerle a este mapa</h2>
-        <p id="synthetic" class="warning" data-t="synthetic">Esto es un ejemplo inventado por un programa. No es ningún lugar real.</p>
+        <p id="synthetic" class="warning" data-t="synthetic">Esto es una simulación hecha por un programa. No es ningún lugar real y no dice nada sobre tu casa ni tu barrio.</p>
         <p id="limits" data-t="limits">No predice derrumbes ni avisa un derrumbe repentino, y no dice si tu casa es segura: que aquí no se vea movimiento no significa estar a salvo.</p>
-        <p id="season" data-t="season">El margen del ritmo anual vale solo si el suelo no sube y baja con las estaciones; si lo hace, puede fallar casi siempre.</p>
+        <p id="season" data-t="season">El margen del ritmo anual contiene el valor verdadero al menos 93 de cada 100, en simulación y con un vaivén anual regular; si el suelo se mueve de otra forma, puede fallar bastante más.</p>
         <p id="sudden" data-t="sudden">Un hundimiento brusco entre dos pasadas puede verse como suelo quieto, mucho más chico de lo que fue, o hasta como si hubiera subido. Tener más fechas no lo arregla.</p>
-        <p id="sudden-example" data-t="suddenExample">Ejemplo, en una simulación: un hundimiento de 6,7 cm se vio como 1,1 cm (medidos en la línea de vista del satélite, en diagonal). Si ves grietas nuevas, créele a las grietas y no a este mapa.</p>
+        <p id="sudden-example" data-t="suddenExample">Ejemplo, en una simulación: un hundimiento de 6,7 cm se vio como 1,1 cm (medidos en la línea de vista del satélite, en diagonal). Si ves grietas nuevas, créeles a las grietas y no a este mapa.</p>
         <p id="unvalidated" data-t="unvalidated">Método sin validar: todavía no se ha comparado con GPS ni lo ha revisado un geólogo.</p>
         <p class="official">
           <span id="official-text" data-t="official">Ante una emergencia o una grieta nueva, no uses esta página: sigue a la autoridad.</span>
@@ -60,6 +66,21 @@
           <a href="https://www.sismologia.cl">Centro Sismológico Nacional</a> ·
           <a href="https://www.sernageomin.cl">SERNAGEOMIN</a>
         </p>
+        <noscript>
+          <div id="warnings-en" lang="en">
+            <h2>Before you trust this map</h2>
+            <p>No collapse warnings. New cracks? Believe them.</p>
+            <p>This is a simulation made by a program. It is not a real place and says nothing about your home or neighbourhood.</p>
+            <p>It does not predict collapses or warn of a sudden collapse, and does not say whether your home is safe: seeing no movement here does not mean you are safe.</p>
+            <p>The margin of the yearly rate holds the true value at least 93 times in 100, in simulation and with a regular yearly swing; if the ground moves some other way, it can miss far more often.</p>
+            <p>A sudden subsidence between two passes can look like still ground, much smaller than it was, or even as if the ground had risen. Having more dates does not fix it.</p>
+            <p>Example, in a simulation: a subsidence of 6.7 cm showed as 1.1 cm (measured along the satellite's line of sight, at a slant). If you see new cracks, believe the cracks, not this map.</p>
+            <p>Method not validated: it has not yet been checked against GPS or reviewed by a geologist.</p>
+            <p>This page cannot tell you whether it is safe, and seeing no movement here does not mean you are safe: the satellite passes only every few days, sees nothing underground and cannot measure over earthworks or vegetation.</p>
+            <p>To learn what is known about that place, ask SERNAGEOMIN (geology, mining and tailings). For what to do and how to evacuate, ask SENAPRED and your municipality. This page replaces none of them.</p>
+            <p>In an emergency, or if a new crack appears, do not rely on this page: follow the authorities. <a href="https://senapred.cl">SENAPRED</a> · <a href="https://www.sismologia.cl">Centro Sismológico Nacional</a> · <a href="https://www.sernageomin.cl">SERNAGEOMIN</a></p>
+          </div>
+        </noscript>
       </section>
 
       <div class="details">
@@ -89,12 +110,12 @@
         </div>
         <p id="zone-key" class="note" data-t="zoneKey" hidden></p>
         <p id="status" role="status"></p>
-        <noscript><p>Esta página necesita JavaScript para dibujar el mapa.</p></noscript>
       </div>
 
       <section class="answer">
         <p id="lead" data-t="lead"></p>
         <h2 data-t="wait">¿Cuánto hay que esperar para verlo?</h2>
+        <p id="slow" data-t="slow">Con un año de datos se ven pocos hundimientos lentos; con más años se ven mejor. En la simulación, uno de 5 mm por año se alcanzaba a ver en 7 de cada 100 puntos de su centro con 1 año, en 44 con 2 y en 77 con 3.</p>
         <table id="wait">
           <thead>
             <tr><th scope="col" data-t="waitRate">Si la zona baja</th><th scope="col" data-t="waitTime">Se alcanzaba a ver en</th></tr>
