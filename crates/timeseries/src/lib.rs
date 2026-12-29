@@ -380,14 +380,23 @@ pub fn invert_stack(
     out
 }
 
-/// For each pixel, the number of triplets of unwrapped interferograms whose
-/// phases (radians) fail to close by a whole cycle or more: the signature of an
-/// unwrapping error. Smaller misclosures are expected from multilooking.
-pub fn closure_errors(network: &Network, unwrapped: &[Raster<f32>]) -> Raster<u32> {
+/// Triplets of interferograms checked at each pixel.
+pub struct Closure {
+    /// Triplets with all three phases.
+    pub tested: Raster<u32>,
+    /// Those of them that fail to close by half a cycle or more.
+    pub failed: Raster<u32>,
+}
+
+/// For each pixel, the triplets of unwrapped interferograms (radians) that fail
+/// to close: the signature of an unwrapping error. Smaller misclosures are
+/// expected from multilooking. No failure where nothing was tested says nothing.
+pub fn closure_errors(network: &Network, unwrapped: &[Raster<f32>]) -> Closure {
     network.check();
     assert_eq!(unwrapped.len(), network.pairs.len());
     let (width, height) = unwrapped.first().map_or((0, 0), |r| (r.width, r.height));
-    let mut count = Raster::<u32>::new(width, height);
+    let mut tested = Raster::<u32>::new(width, height);
+    let mut failed = Raster::<u32>::new(width, height);
     for (i, ab) in network.pairs.iter().enumerate() {
         for (j, bc) in network.pairs.iter().enumerate() {
             if ab.second != bc.first {
@@ -400,13 +409,14 @@ pub fn closure_errors(network: &Network, unwrapped: &[Raster<f32>]) -> Raster<u3
             let Some(k) = network.pairs.iter().position(|p| *p == closing) else {
                 continue;
             };
-            for (p, out) in count.data.iter_mut().enumerate() {
+            for (p, (tested, failed)) in tested.data.iter_mut().zip(&mut failed.data).enumerate() {
                 let miss = unwrapped[i].data[p] + unwrapped[j].data[p] - unwrapped[k].data[p];
-                *out += u32::from(miss.abs() > std::f32::consts::PI);
+                *tested += u32::from(miss.is_finite());
+                *failed += u32::from(miss.abs() > std::f32::consts::PI);
             }
         }
     }
-    count
+    Closure { tested, failed }
 }
 
 /// A line-of-sight rate and the unit vector (east, north, up) toward the

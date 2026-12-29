@@ -133,8 +133,12 @@ pub struct Diversity {
     pub agreement: f64,
 }
 
+/// Hz; Sentinel-1 IW bursts are kilohertz apart where they overlap.
+const MIN_SEPARATION: f64 = 100.0;
+
 /// Enhanced spectral diversity over the overlap of two consecutive bursts.
-/// `None` if either burst is not TOPS or has fewer rows than asked for.
+/// `None` if either burst is not TOPS or has fewer rows than asked for, or if
+/// the two looks are not at different Doppler frequencies.
 /// The correction is unambiguous only for errors below half a cycle of the
 /// Doppler separation (a few hundredths of a line for Sentinel-1 IW).
 pub fn spectral_diversity(early: &Look, late: &Look, lines: usize) -> Option<Diversity> {
@@ -177,9 +181,11 @@ pub fn spectral_diversity(early: &Look, late: &Look, lines: usize) -> Option<Div
                         .frequency(columns.1, (late.first_line + line) as f64));
         }
     }
-    (weight > 0.0).then(|| Diversity {
+    // Two looks at nearly one Doppler frequency cannot tell a timing error.
+    let separation = separation / weight;
+    (weight > 0.0 && separation.abs() >= MIN_SEPARATION).then(|| Diversity {
         lines: libm::atan2(im, re)
-            / (2.0 * PI * (separation / weight) * early.reference.geometry.line_interval),
+            / (2.0 * PI * separation * early.reference.geometry.line_interval),
         agreement: libm::hypot(re, im) / weight,
     })
 }

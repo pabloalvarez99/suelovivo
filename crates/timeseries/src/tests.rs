@@ -182,11 +182,17 @@ fn counts_triplets_that_do_not_close() {
             data: vec![(p.second - p.first) as f32 * 2.0; 2],
         })
         .collect();
-    assert_eq!(closure_errors(&net, &phase).data, [0, 0]);
+    assert_eq!(closure_errors(&net, &phase).failed.data, [0, 0]);
     phase[0].data[1] += std::f32::consts::TAU;
     let got = closure_errors(&net, &phase);
     // The pair 0-1 takes part in the triplets 0-1-2 and 0-1-3.
-    assert_eq!(got.data, [0, 2]);
+    assert_eq!(got.failed.data, [0, 2]);
+    // All four triplets of four dates; none where a phase is missing.
+    assert_eq!(got.tested.data, [4, 4]);
+    for raster in &mut phase {
+        raster.data[0] = f32::NAN;
+    }
+    assert_eq!(closure_errors(&net, &phase).tested.data, [0, 4]);
 }
 
 #[test]
