@@ -129,3 +129,52 @@ fn a_step_that_triplets_catch_gets_no_rate() {
     assert!(series.velocity.data[moved].is_nan() && series.displacement[7].data[moved].is_nan());
     assert!(series.velocity.data[32 * SIDE + 20].abs() < 0.02);
 }
+
+#[test]
+fn a_hole_filled_with_zeros_is_unknown_not_still() {
+    // Two passes in the middle of the series reach one block of ground as a
+    // phase of exactly zero, with good coherence.
+    let network = network();
+    let flat = |value: f32| Raster {
+        width: SIDE,
+        height: SIDE,
+        data: vec![value; SIDE * SIDE],
+    };
+    let hole = |k: usize| k % SIDE >= 40 && k / SIDE >= 40;
+    let mut phase = Vec::new();
+    for (n, pair) in network.pairs.iter().enumerate() {
+        let steps = (pair.second - pair.first) as f32;
+        let mut raster = flat(0.0);
+        for (k, v) in raster.data.iter_mut().enumerate() {
+            *v = 0.3 * steps + 0.05 * libm::sinf((n * 7 + k) as f32);
+        }
+        if [pair.first, pair.second].iter().any(|d| (3..5).contains(d)) {
+            for (k, v) in raster.data.iter_mut().enumerate() {
+                if hole(k) {
+                    *v = 0.0;
+                }
+            }
+        }
+        phase.push(raster);
+    }
+    let coherence = vec![flat(0.9); network.pairs.len()];
+    let still: Vec<bool> = (0..SIDE * SIDE).map(|k| k % SIDE < SIDE / 5).collect();
+    let (series, _) = invert_wrapped(&network, &phase, &coherence, WAVELENGTH, &still);
+    for k in (0..SIDE * SIDE).filter(|&k| hole(k)) {
+        for date in [3, 4, 7] {
+            assert!(
+                series.displacement[date].data[k].is_nan(),
+                "{k} date {date}"
+            );
+        }
+        assert!(series.velocity.data[k].is_nan(), "{k}");
+        assert!(series.velocity_ci95.data[k].is_nan(), "{k}");
+    }
+    assert!(series.displacement[7].data[20 * SIDE + 20].is_finite());
+
+    // Nothing but zeros is nothing at all.
+    let zeros = vec![flat(0.0); network.pairs.len()];
+    let (series, _) = invert_wrapped(&network, &zeros, &coherence, WAVELENGTH, &still);
+    assert!(series.velocity.data.iter().all(|v| v.is_nan()));
+    assert!(series.displacement[7].data.iter().all(|v| v.is_nan()));
+}

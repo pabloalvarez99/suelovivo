@@ -42,7 +42,15 @@ fn observations(net: &Network) -> Vec<f64> {
     net.pairs
         .iter()
         .map(|p| truth(net.days[p.second]) - truth(net.days[p.first]))
+        .enumerate()
+        .map(|(k, v)| v + hair(k))
         .collect()
+}
+
+/// A tenth of a micrometre of noise: exact data have no margin, and a series
+/// without one is taken as missing.
+fn hair(k: usize) -> f64 {
+    1e-7 * libm::sin(k as f64 * 2.3)
 }
 
 #[test]
@@ -259,6 +267,8 @@ fn cycles_that_belong_to_dates_read_as_motion() {
     let observations: Vec<f64> = flat
         .iter()
         .map(|&p| f64::from(p) / std::f64::consts::TAU * cycle)
+        .enumerate()
+        .map(|(k, v)| v + hair(k))
         .collect();
     let got = net.invert(&observations, &vec![1.0; flat.len()]).unwrap();
     let rate = cycle / 12.0 * 365.25;
@@ -281,9 +291,11 @@ fn a_yearly_cycle_is_not_taken_for_a_trend() {
             .pairs
             .iter()
             .map(|p| at(net.days[p.second]) - at(net.days[p.first]))
+            .enumerate()
+            .map(|(k, v)| v + hair(k))
             .collect();
         let got = net.invert(&obs, &vec![1.0; obs.len()]).unwrap();
-        assert!((got.velocity - 0.01).abs() < 1e-9, "{}", got.velocity);
+        assert!((got.velocity - 0.01).abs() < 1e-6, "{}", got.velocity);
     }
 }
 
@@ -298,5 +310,70 @@ fn under_a_year_there_is_no_rate() {
         assert_eq!(got.velocity.is_finite(), rated, "{dates}");
         assert_eq!(got.velocity_ci95.is_finite(), rated, "{dates}");
         assert!(got.displacement.iter().all(|v| v.is_finite()));
+    }
+}
+
+/// Says nothing: no rate, no margin.
+fn no_reading(got: &Option<PixelSeries>) -> bool {
+    got.as_ref().is_none_or(|g| {
+        g.velocity.is_nan() && g.velocity_sigma.is_nan() && g.velocity_ci95.is_nan()
+    })
+}
+
+#[test]
+fn a_series_of_zeros_is_no_reading() {
+    let net = network(40);
+    let zeros = vec![0.0; net.pairs.len()];
+    let got = net.invert(&zeros, &vec![1.0; zeros.len()]);
+    assert!(no_reading(&got), "{got:?}");
+}
+
+#[test]
+fn a_hole_of_zeros_in_the_middle_is_not_still_ground() {
+    // A year and a half sinking 60 mm a year; the passes of five months in the
+    // middle came back as zeros, with good coherence.
+    let net = network(46);
+    let at = |d: usize| -0.060 * net.days[d] / YEAR + 0.001 * libm::sin(d as f64 * 1.7);
+    let hole = |d: usize| (15..28).contains(&d);
+    let obs: Vec<f64> = net
+        .pairs
+        .iter()
+        .map(|p| {
+            if hole(p.first) || hole(p.second) {
+                0.0
+            } else {
+                at(p.second) - at(p.first)
+            }
+        })
+        .collect();
+    let got = net.invert(&obs, &vec![1.0; obs.len()]).unwrap();
+    for d in 0..46 {
+        assert!(!hole(d) || got.displacement[d].is_nan(), "date {d}");
+    }
+    // The sides of the hole are not tied to each other: nothing after it, and
+    // under a year of passes before it, so no rate at all.
+    assert!(no_reading(&Some(got)));
+}
+
+#[test]
+fn a_margin_of_zero_is_no_reading() {
+    // Exact data: every residual is zero but for rounding, so no margin can be
+    // told. Not a measurement.
+    let net = network(40);
+    let obs: Vec<f64> = net
+        .pairs
+        .iter()
+        .map(|p| -0.020 * (net.days[p.second] - net.days[p.first]) / YEAR)
+        .collect();
+    let got = net.invert(&obs, &vec![1.0; obs.len()]);
+    assert!(no_reading(&got), "{got:?}");
+}
+
+#[test]
+fn what_is_not_a_number_is_no_reading() {
+    let net = network(40);
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let got = net.invert(&vec![bad; net.pairs.len()], &vec![1.0; net.pairs.len()]);
+        assert!(no_reading(&got), "{bad}: {got:?}");
     }
 }
