@@ -1,4 +1,4 @@
-import { curve } from "./curve";
+import { between, curve } from "./curve";
 import "./style.css";
 import type { Lang, Manifest, Mode, Reading, Request, Response } from "./scene";
 import { TEXT } from "./text";
@@ -63,6 +63,36 @@ function plot(): void {
   el("history-top").textContent = TEXT[lang].nearer(number(c.limit));
   el("history-bottom").textContent = TEXT[lang].farther(number(c.limit));
   el("history-end").textContent = TEXT[lang].day(number(days[days.length - 1]!));
+  compare(series, days, floor);
+}
+
+const from = el<HTMLInputElement>("from");
+const to = el<HTMLInputElement>("to");
+
+/** Says in words what moved between the two chosen dates, and marks them. */
+function compare(series: number[], days: number[], floor: number[]): void {
+  const t = TEXT[lang];
+  const [a, b] = [Number(from.value), Number(to.value)].sort((x, y) => x - y) as [number, number];
+  for (const input of [from, to]) {
+    const day = t.dayName(number(days[Number(input.value)]!));
+    input.setAttribute("aria-valuetext", day);
+    el(`${input.id}-day`).textContent = day;
+  }
+  const span = days[days.length - 1]! - days[0]!;
+  el("history-marks").setAttribute("d", [a, b].map((i) => `M${((days[i]! - days[0]!) / span) * 300} 0V120`).join(""));
+  const names = [number(days[a]!), number(days[b]!)] as const;
+  const got = between(series, floor, a, b);
+  let text: string;
+  if (a === b) text = t.spanSame;
+  else if (!got) text = t.spanUnknown(...names);
+  else {
+    const margin = number(Math.ceil(got.margin));
+    text =
+      Math.abs(got.moved) < got.margin
+        ? t.spanStill(...names, margin)
+        : (got.moved > 0 ? t.spanToward : t.spanAway)(...names, number(Math.abs(got.moved)), margin);
+  }
+  el("moved").textContent = text;
 }
 
 function paint(): void {
@@ -146,6 +176,12 @@ worker.addEventListener("message", (event: MessageEvent<Response>) => {
   const message = event.data;
   if (message.type === "scene") {
     manifest = message.manifest;
+    // The whole series until someone narrows it.
+    const last = String((manifest.days?.length ?? 1) - 1);
+    // The limits first: a value above the previous scene's would be clamped.
+    from.max = to.max = last;
+    from.value = "0";
+    to.value = last;
     rangeMm = message.rangeMm;
     marginMm = message.marginMm;
     // The mode may have been changed while the scene was loading.
@@ -204,6 +240,7 @@ for (const m of ["rings", "mm"] as const) {
     paint();
   });
 }
+for (const input of [from, to]) input.addEventListener("input", plot);
 /** Opens one of the two examples, forgetting the previous one. */
 function openExample(name: "demo" | "series"): void {
   example = name;
