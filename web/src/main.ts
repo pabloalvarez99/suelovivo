@@ -31,6 +31,9 @@ const number = (v: number, digits = 0) =>
 /** Movement towards or away from the satellite that makes one full ring. */
 const ringMm = () => number(((manifest?.wavelength_m ?? 0) * 1000) / 2, 1);
 
+/** A margin as said: whole millimetres, never zero, which would claim certainty. */
+const atLeastOne = (margin: number) => Math.max(1, Math.ceil(margin));
+
 function readingText(r: Reading): string {
   const t = TEXT[lang];
   if (!Number.isFinite(r.height)) return t.outside;
@@ -38,8 +41,9 @@ function readingText(r: Reading): string {
   if (manifest?.version === 2) return rateText(r);
   if (manifest && !manifest.layers.los) return t.ringsOnly(ringMm());
   if (!Number.isFinite(r.los) || !Number.isFinite(r.sigma)) return t.noValue;
-  const margin = number(Math.ceil(2 * r.sigma));
-  if (Math.abs(r.los) < Math.ceil(2 * r.sigma)) return t.still(margin);
+  const bound = atLeastOne(2 * r.sigma);
+  const margin = number(bound);
+  if (Math.abs(r.los) < bound) return t.still(margin);
   return (r.los > 0 ? t.toward : t.away)(number(Math.abs(r.los)), margin);
 }
 
@@ -54,8 +58,9 @@ function rateText(r: Reading): string {
     const short = dated.length > 0 && dated[dated.length - 1]! - dated[0]! < MIN_RATE_DAYS;
     return short ? t.noRateShort : t.noRate;
   }
-  const margin = number(Math.ceil(r.ci95));
-  if (Math.abs(r.velocity) < Math.ceil(r.ci95)) return t.stillRate(margin);
+  const bound = atLeastOne(r.ci95);
+  const margin = number(bound);
+  if (Math.abs(r.velocity) < bound) return t.stillRate(margin);
   return (r.velocity > 0 ? t.towardRate : t.awayRate)(number(Math.abs(r.velocity)), margin);
 }
 

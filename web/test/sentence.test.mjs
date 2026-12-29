@@ -40,6 +40,16 @@ function check(version, printedMargin, reading) {
   }
 }
 
+test("no movement and no spread is never said as a movement of 0 ± 0", () => {
+  for (const lang of ["es", "en"]) {
+    for (const [version, reading] of [[1, { los: 0, sigma: 0 }], [2, { velocity: 0, ci95: 0 }]]) {
+      const say = sentences(TEXT, lang, { version, layers: { los: {} }, wavelength_m: 0.0555 });
+      const text = say({ height: 1, coherence: 0.9, ...reading });
+      assert.equal(text, version === 1 ? TEXT[lang].still("1") : TEXT[lang].stillRate("1"));
+    }
+  }
+});
+
 test("two dates: the movement said is never below the margin said", () => {
   check(1, (sigma) => Math.ceil(2 * sigma), (los, sigma) => ({ los, sigma }));
 });
