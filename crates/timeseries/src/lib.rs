@@ -19,6 +19,10 @@ const OUTLIER: f64 = 0.002;
 /// Residual that no noise explains, m: half a wavelength of C band is 28 mm.
 const REJECT: f64 = 0.010;
 const REWEIGHTINGS: usize = 20;
+/// What the disagreement between interferograms says about the rate, scaled up:
+/// it only sees the part of their noise that does not close around the network.
+/// Set on simulated histories 1 to 8 of `examples/detect.rs`.
+const PAIR_NOISE: f64 = 2.5;
 
 /// An interferogram between two acquisition dates, `second` minus `first`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,12 +50,16 @@ pub struct PixelSeries {
     /// Least-squares linear rate, m/year. NaN with fewer than three dates:
     /// two make a difference, not a trend.
     pub velocity: f64,
-    /// One standard error of the rate, m/year, from the scatter of the series
-    /// about the line. Atmosphere that is correlated in time, and errors in the
-    /// reference area, are not in it.
+    /// One standard error of the rate, m/year: the scatter of the series about
+    /// the line, plus the noise of the individual interferograms, which adds up
+    /// along the network and leaves little trace in that scatter. Atmosphere
+    /// that is correlated in time, and errors in the reference area, are not in
+    /// it. NaN if no interferogram is redundant, since that noise is then
+    /// unknown.
     pub velocity_sigma: f64,
     /// Half width of the 95 % interval of the rate, m/year: the standard error
-    /// times Student's t for `dates - 2` degrees of freedom. This is the figure
+    /// times Student's t for `dates - 2` degrees of freedom, or for the number
+    /// of redundant interferograms if that is smaller. This is the figure
     /// to show; with few dates it is far wider than two standard errors.
     pub velocity_ci95: f64,
     /// RMS disagreement between the interferograms and the series, m.
@@ -158,12 +166,55 @@ impl Network {
             })
             .collect();
         let dates = displacement.iter().filter(|v| v.is_finite()).count();
-        let (mut velocity, velocity_sigma) = rate(&self.days, &displacement);
+        let (mut velocity, scatter) = rate(&self.days, &displacement);
+        // Noise of the interferograms themselves, from what the network cannot
+        // reconcile, carried through the inversion into the rate. Those taken
+        // for unwrapping errors are left out.
+        let kept: Vec<(usize, f64)> = used
+            .iter()
+            .zip(&residuals)
+            .filter(|(_, r)| r.abs() <= REJECT)
+            .map(|(&k, &r)| (k, r))
+            .collect();
+        let redundant = kept.len().saturating_sub(unknowns);
+        let velocity_sigma = if dates < 3 || redundant == 0 {
+            f64::NAN
+        } else {
+            let mut normal = vec![0.0; unknowns * unknowns];
+            let mut chi2 = 0.0;
+            for &(k, r) in &kept {
+                let p = self.pairs[k];
+                let ends = [(column[p.first], -1.0), (column[p.second], 1.0)];
+                for (i, a) in ends {
+                    let Some(i) = i else { continue };
+                    for (j, b) in ends {
+                        let Some(j) = j else { continue };
+                        normal[i * unknowns + j] += weights[k] * a * b;
+                    }
+                }
+                chi2 += weights[k] * r * r;
+            }
+            // How the rate depends on each date.
+            let years: Vec<f64> = (0..self.days.len())
+                .filter(|&d| displacement[d].is_finite())
+                .map(|d| self.days[d] / YEAR)
+                .collect();
+            let mean = years.iter().sum::<f64>() / years.len() as f64;
+            let sxx: f64 = years.iter().map(|t| (t - mean).powi(2)).sum();
+            // The first date has no unknown: it is zero by definition.
+            let slope: Vec<f64> = years[1..].iter().map(|t| (t - mean) / sxx).collect();
+            linear::solve_positive(normal, slope.clone()).map_or(f64::NAN, |z| {
+                let spread: f64 = slope.iter().zip(&z).map(|(a, b)| a * b).sum();
+                (scatter * scatter + PAIR_NOISE * chi2 / redundant as f64 * spread).sqrt()
+            })
+        };
         let velocity_ci95 = if dates < 3 {
             velocity = f64::NAN;
             f64::NAN
+        } else if velocity_sigma.is_nan() {
+            f64::NAN
         } else {
-            velocity_sigma * student95(dates - 2)
+            velocity_sigma * student95((dates - 2).min(redundant))
         };
         let misfit = (residuals.iter().map(|r| r * r).sum::<f64>() / used.len() as f64).sqrt();
         Some(PixelSeries {

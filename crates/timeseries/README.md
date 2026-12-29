@@ -19,11 +19,33 @@ needed. Over 8 realisations (the test keeps the first 4):
 |---|---|---|
 | rate RMS error, this crate | 4.15 mm/year | 3.3 to 6.4 |
 | rate RMS error, consecutive interferograms added up | 5.31 mm/year | 3.7 to 7.4 |
-| half width of the stated 95 % interval | 7.7 mm/year | 7.1 to 8.2 |
-| pixels whose truth the interval contains | **91.4 %** | 83.7 to 96.3 |
+| half width of the stated 95 % interval | 8.1 mm/year | 7.8 to 8.7 |
+| pixels whose truth the interval contains | **93.0 %** | 86.1 to 97.6 |
 
 So the interval runs a little short here, and after 7 months of data a rate
 under about 8 mm/year cannot be told from none.
 
-The interval does not include atmosphere correlated in time or errors of the
-reference area.
+## The margin
+
+Noise that belongs to one interferogram, not to a date, adds up along the network
+like a random walk, and the scatter of the series about its line hardly shows it.
+Counting only that scatter, the "95 %" interval held the truth in 58 to 93 % of
+the points of simulated histories (worst at two years). The margin now adds that
+noise, estimated from how much the interferograms disagree among themselves and
+scaled by 2.5 (set on seeds 1 to 8 of `examples/detect.rs`); nothing the
+simulator injects is given to it. A network with no redundant interferogram
+states no margin.
+
+On 12 seeds that were not used to set it (9 to 20, `-- 12` with `FIRST=9`), a
+pass every 12 days, atmosphere 3 mm rms per pass:
+
+| months | truth inside the 95 % interval | false alarms on still ground | 5 mm/yr seen | 10 mm/yr seen | 20 mm/yr seen |
+|---|---|---|---|---|---|
+| 3 | 96.4 % | 3.4 % | 0 % | 10 % | 5 % |
+| 6 | 95.6 % | 5.3 % | 2 % | 24 % | 62 % |
+| 12 | 94.1 % | 5.3 % | 15 % | 46 % | 94 % |
+| 24 | 93.9 % | 6.6 % | 43 % | 98 % | 94 % |
+
+The interval does not include atmosphere correlated in time, a seasonal or
+terrain-bound delay, or errors of the reference area: the simulator has none of
+the first two, so real data will do worse.

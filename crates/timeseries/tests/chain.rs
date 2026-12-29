@@ -182,7 +182,7 @@ fn recovers_a_subsidence_rate_and_states_an_honest_interval() {
     );
     assert!(error < 5e-3, "{error}");
     assert!(error < simple, "{error} against {simple}");
-    // Measured 0.91 over eight realisations: a little short of the 0.95 stated.
+    // Measured 0.93 over eight realisations: a little short of the 0.95 stated.
     assert!(coverage > 0.85, "{coverage}");
     // An interval wide enough to always contain the truth would say nothing.
     assert!(half < 10e-3, "{half}");
