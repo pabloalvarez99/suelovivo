@@ -81,21 +81,35 @@ impl Tree {
         }
     }
 
-    fn cycle(&self, edge: Edge, arcs: &[Edge], cycle: &mut Vec<(usize, i32)>) {
+    fn cycle(&self, edge: Edge, arcs: &[Edge], cycle: &mut Vec<CycleArc>) {
         cycle.clear();
         let (mut up, mut down) = (edge.to, edge.from);
         while up != down {
             if self.depth[up] >= self.depth[down] {
                 let (parent, id) = self.parent[up];
-                cycle.push((id, if arcs[id].from == up { 1 } else { -1 }));
+                cycle.push(CycleArc {
+                    id,
+                    sign: if arcs[id].from == up { 1 } else { -1 },
+                    order: (true, usize::MAX - self.depth[up]),
+                });
                 up = parent;
             } else {
                 let (parent, id) = self.parent[down];
-                cycle.push((id, if arcs[id].to == down { 1 } else { -1 }));
+                cycle.push(CycleArc {
+                    id,
+                    sign: if arcs[id].to == down { 1 } else { -1 },
+                    order: (false, self.depth[down]),
+                });
                 down = parent;
             }
         }
     }
+}
+
+struct CycleArc {
+    id: usize,
+    sign: i32,
+    order: (bool, usize),
 }
 
 /// Minimum weighted L1 flow on a connected graph. Positive supply is net
@@ -147,7 +161,6 @@ pub(super) fn solve(edges: &[Edge], supply: &[i32], budget: usize) -> Option<Vec
     }
 
     let mut cycle = Vec::new();
-    let mut degenerate = 0;
     for iteration in 0..=budget {
         tree.label(&arcs);
         let mut entering = None;
@@ -157,10 +170,6 @@ pub(super) fn solve(edges: &[Edge], supply: &[i32], budget: usize) -> Option<Vec
             if reduced < best {
                 entering = Some(id);
                 best = reduced;
-                // Bland's rule gives a deterministic exit from cycling.
-                if degenerate >= 24 {
-                    break;
-                }
             }
         }
         let Some(entering) = entering else {
@@ -177,17 +186,17 @@ pub(super) fn solve(edges: &[Edge], supply: &[i32], budget: usize) -> Option<Vec
         }
 
         tree.cycle(arcs[entering], &arcs, &mut cycle);
-        let (amount, leaving) = cycle
+        // Take the last blocker in cycle order from the common ancestor.
+        // The new tree then still permits flow toward the root from every node.
+        let leaving = cycle
             .iter()
-            .filter(|&&(_, sign)| sign < 0)
-            .map(|&(id, _)| (flow[id], id))
-            .min()
-            .expect("an improving cycle needs a reverse tree arc");
-        if degenerate < 24 {
-            degenerate = if amount == 0 { degenerate + 1 } else { 0 };
-        }
-        for &(id, sign) in &cycle {
-            flow[id] += sign * amount;
+            .filter(|arc| arc.sign < 0)
+            .min_by_key(|arc| (flow[arc.id], Reverse(arc.order)))
+            .expect("an improving cycle needs a reverse tree arc")
+            .id;
+        let amount = flow[leaving];
+        for arc in &cycle {
+            flow[arc.id] += arc.sign * amount;
         }
         flow[entering] = amount;
         tree.remove(leaving, arcs[leaving]);
