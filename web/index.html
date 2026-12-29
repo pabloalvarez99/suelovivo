@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es-CL">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Cuánto se mueve el suelo, medido desde el espacio." />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>suelovivo</title>
+  </head>
+  <body>
+    <header>
+      <span class="name">suelovivo</span>
+      <button id="lang" type="button" data-t="other">English</button>
+    </header>
+    <main>
+      <section class="intro">
+        <h1 data-t="question">¿Se está moviendo el suelo?</h1>
+        <p data-t="lead"></p>
+        <p id="synthetic" class="warning" data-t="synthetic">Esto es un ejemplo inventado por un programa. No es ningún lugar real.</p>
+      </section>
+
+      <figure>
+        <figcaption id="title"></figcaption>
+        <div id="view" class="modes" role="group">
+          <button id="mode-rings" type="button" data-t="rings">Anillos</button>
+          <button id="mode-mm" type="button" data-t="mm">Milímetros</button>
+        </div>
+        <div class="frame">
+          <canvas id="map" width="400" height="400" tabindex="0" role="application"></canvas>
+          <div id="marker" hidden></div>
+        </div>
+        <p id="scale" hidden><span id="scale-bar" aria-hidden="true"></span> <span id="scale-label"></span> <span class="north">↑ N</span></p>
+        <p id="status" role="status"></p>
+        <noscript><p>Esta página necesita JavaScript para dibujar el mapa.</p></noscript>
+      </figure>
+
+      <section class="answer">
+        <p id="reading" aria-live="polite"></p>
+        <p id="margin-note" class="note" data-t="marginNote" hidden></p>
+        <div id="legend">
+          <div class="bar" aria-hidden="true"></div>
+          <p id="key"></p>
+          <p id="key-order" class="note" data-t="ringsWarm"></p>
+          <p class="note" data-t="grey"></p>
+        </div>
+        <dl>
+          <dt data-t="time">Cuándo</dt>
+          <dd id="when"></dd>
+          <dt data-t="source">Fuente</dt>
+          <dd id="sources"></dd>
+        </dl>
+        <p class="official">
+          <span data-t="official">Ante una emergencia o una grieta nueva, no uses esta página: sigue a la autoridad.</span>
+          <a href="https://senapred.cl">SENAPRED</a> ·
+          <a href="https://www.sismologia.cl">Centro Sismológico Nacional</a> ·
+          <a href="https://www.sernageomin.cl">SERNAGEOMIN</a>
+        </p>
+        <details>
+          <summary data-t="how">Cómo se hizo</summary>
+          <p id="how-text" data-t="howText"></p>
+          <p><a href="https://github.com/pabloalvarez99/suelovivo" data-t="code">Código abierto (MIT)</a></p>
+        </details>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

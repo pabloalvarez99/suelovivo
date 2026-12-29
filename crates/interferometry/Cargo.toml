@@ -8,3 +8,10 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+libm = "0.2"
+suelovivo-types = { path = "../types" }
+
+[dev-dependencies]
+suelovivo-synth = { path = "../synth" }
