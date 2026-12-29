@@ -39,7 +39,7 @@ function readingText(r: Reading): string {
   if (manifest && !manifest.layers.los) return t.ringsOnly(ringMm());
   if (!Number.isFinite(r.los) || !Number.isFinite(r.sigma)) return t.noValue;
   const margin = number(Math.ceil(2 * r.sigma));
-  if (Math.abs(r.los) < 2 * r.sigma) return t.still(margin);
+  if (Math.abs(r.los) < Math.ceil(2 * r.sigma)) return t.still(margin);
   return (r.los > 0 ? t.toward : t.away)(number(Math.abs(r.los)), margin);
 }
 
@@ -48,7 +48,7 @@ function rateText(r: Reading): string {
   const t = TEXT[lang];
   if (!Number.isFinite(r.velocity) || !Number.isFinite(r.ci95)) return t.noRate;
   const margin = number(Math.ceil(r.ci95));
-  if (Math.abs(r.velocity) < r.ci95) return t.stillRate(margin);
+  if (Math.abs(r.velocity) < Math.ceil(r.ci95)) return t.stillRate(margin);
   return (r.velocity > 0 ? t.towardRate : t.awayRate)(number(Math.abs(r.velocity)), margin);
 }
 
