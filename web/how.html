@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es-CL">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Cómo sabe un satélite que el suelo se mueve, en 20 segundos." />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Cómo sabe un satélite que el suelo se mueve · suelovivo</title>
+  </head>
+  <body class="how">
+    <header>
+      <a class="name" href="./">suelovivo</a>
+      <button id="lang" type="button" data-t="other">English</button>
+    </header>
+    <main>
+      <h1 data-t="title">Cómo sabe un satélite que el suelo se mueve</h1>
+      <p id="limits" data-t="limits">No predice derrumbes ni dice si tu casa es segura: que aquí no se vea movimiento no significa estar a salvo.</p>
+      <p id="unvalidated" data-t="unvalidated">Método sin validar: todavía no se ha comparado con GPS ni lo ha revisado un geólogo.</p>
+      <p class="official">
+        <span id="official-text" data-t="official">Ante una emergencia o una grieta nueva, no uses esta página: sigue a la autoridad.</span>
+        <a href="https://senapred.cl">SENAPRED</a> ·
+        <a href="https://www.sismologia.cl">Centro Sismológico Nacional</a> ·
+        <a href="https://www.sernageomin.cl">SERNAGEOMIN</a>
+      </p>
+
+      <button id="motion" type="button"></button>
+      <section id="moving" hidden>
+        <svg id="stage" viewBox="0 0 320 240" aria-hidden="true"></svg>
+        <div class="player">
+          <button id="play" type="button"></button>
+          <input id="clock" type="range" min="0" max="200" step="1" value="0" />
+        </div>
+        <p id="caption"></p>
+      </section>
+      <ol id="stills"></ol>
+
+      <h2 data-t="cannotTitle">Lo que no puede saber</h2>
+      <ul>
+        <li data-t="cannotSlant"></li>
+        <li data-t="cannotAir"></li>
+        <li data-t="cannotNoise"></li>
+        <li data-t="cannotFuture"></li>
+      </ul>
+      <p><a href="./" data-t="back">Volver al mapa</a></p>
+      <noscript><p>Esta página necesita JavaScript para dibujar la explicación.</p></noscript>
+    </main>
+    <script type="module" src="/src/how.ts"></script>
+  </body>
+</html>

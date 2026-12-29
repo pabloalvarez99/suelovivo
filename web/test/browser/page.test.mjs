@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { after, before, test } from "node:test";
+import { gzipSync } from "node:zlib";
 
 const web = join(import.meta.dirname, "../..");
 const dist = join(web, "dist");
@@ -13,13 +14,50 @@ const guarded = JSON.parse(readFileSync(join(web, "protected-texts.json"), "utf8
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm" };
 
-const server = createServer((request, response) => {
-  const path = normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
+/** The built file a request asks for, if there is one, and its type. */
+function find(asked) {
+  const path = normalize(decodeURIComponent(new URL(asked, "http://x").pathname));
   const file = join(dist, path === "/" ? "index.html" : path);
-  if (!existsSync(file)) return response.writeHead(404).end();
-  response.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" });
+  return existsSync(file) ? { file, type: types[extname(file)] ?? "application/octet-stream" } : {};
+}
+
+const server = createServer((request, response) => {
+  const { file, type } = find(request.url);
+  if (!file) return response.writeHead(404).end();
+  response.writeHead(200, { "content-type": type });
   response.end(readFileSync(file));
 });
+
+/**
+ * The same files over a thin line: every answer waits `latency` ms, and all of
+ * them share `bytesPerSecond`. Text goes gzipped, as GitHub Pages sends it.
+ * Throttling here, not in the browser, also reaches the workers' requests.
+ */
+function slowServer({ latency, bytesPerSecond }) {
+  let sent = 0;
+  let free = 0;
+  const server = createServer(async (request, response) => {
+    const { file, type } = find(request.url);
+    await sleep(latency);
+    if (!file) return response.writeHead(404).end();
+    let body = readFileSync(file);
+    const headers = { "content-type": type };
+    if (type !== "application/octet-stream") {
+      body = gzipSync(body);
+      headers["content-encoding"] = "gzip";
+    }
+    response.writeHead(200, headers);
+    for (let i = 0; i < body.length && !response.destroyed; i += 4096) {
+      const piece = body.subarray(i, i + 4096);
+      free = Math.max(free, performance.now()) + (piece.length / bytesPerSecond) * 1000;
+      await sleep(free - performance.now());
+      response.write(piece);
+      sent += piece.length;
+    }
+    response.end();
+  });
+  return { server, sent: () => sent };
+}
 
 let url, binary, main;
 let next = 0;
@@ -86,7 +124,7 @@ after(async () => {
 });
 
 /** A fresh tab at the given screen size, with a way to run code in it. */
-async function open({ width, height, mobile, fontSize = 16 }, { socket } = main) {
+async function open({ width, height, mobile, fontSize = 16, cpu = 1 }, { socket } = main, at = url) {
   const { targetId } = await cdp(socket, "Target.createTarget", { url: "about:blank" });
   const { sessionId } = await cdp(socket, "Target.attachToTarget", { targetId, flatten: true });
   const call = (method, params) => cdp(socket, method, params, sessionId);
@@ -102,8 +140,8 @@ async function open({ width, height, mobile, fontSize = 16 }, { socket } = main)
     assert.ok(!exceptionDetails, exceptionDetails?.exception?.description);
     return result.value;
   };
-  const until = async (code) => {
-    for (let i = 0; i < 100; i++) {
+  const until = async (code, tries = 100) => {
+    for (let i = 0; i < tries; i++) {
       if (await run(code)) return;
       await sleep(100);
     }
@@ -113,12 +151,14 @@ async function open({ width, height, mobile, fontSize = 16 }, { socket } = main)
   await call("Runtime.enable");
   await call("Page.setFontSizes", { fontSizes: { standard: fontSize } });
   await call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
-  await call("Page.navigate", { url });
-  await until('document.getElementById("key")?.textContent.length > 0');
+  await call("Emulation.setCPUThrottlingRate", { rate: cpu });
+  await call("Page.navigate", { url: at });
+  await until('document.getElementById("key")?.textContent.length > 0', 600);
   const speak = async (lang) => {
     if (!(await run(`document.documentElement.lang.startsWith("${lang}")`))) await run('document.getElementById("lang").click()');
   };
-  return { run, until, speak, thrown, close: () => cdp(socket, "Target.closeTarget", { targetId }) };
+  const go = (path) => call("Page.navigate", { url: new URL(path, url).href });
+  return { run, until, speak, go, thrown, close: () => cdp(socket, "Target.closeTarget", { targetId }) };
 }
 
 /** What is wrong with the element, if anything: seen, and above what it warns about. */
@@ -227,6 +267,57 @@ test("a span of the series is told in words, with its margin", async () => {
   await move("to", 15);
   assert.equal(await said(), "Elige dos fechas distintas.");
   await page.close();
+});
+
+test("the explainer keeps its warnings and can be read without motion", async () => {
+  const page = await open(screens.phone);
+  for (const lang of ["es", "en"]) {
+    await page.go(`how.html?lang=${lang}`);
+    // The previous language's page is still there until this one has loaded.
+    await page.until(`location.search === "?lang=${lang}" && document.readyState === "complete"`);
+    await page.run("window.scrollTo(0, 0)");
+    for (const selector of ["#limits", "#unvalidated", "#official-text"]) {
+      assert.equal(await page.run(problem(selector)), "", `${lang} ${selector}`);
+    }
+    for (const { href } of guarded.links) assert.equal(await page.run(problem(`a[href="${href}"]`)), "", `${lang} ${href}`);
+    assert.ok(await page.run("document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+  }
+  await page.run('if (!document.getElementById("moving").hidden) document.getElementById("motion").click()');
+  assert.ok(await page.run('document.getElementById("stills").checkVisibility() && !document.getElementById("moving").checkVisibility()'));
+  await page.close();
+});
+
+test("on a slow phone and a slow network the map arrives in time, and opens offline afterwards", async () => {
+  const net = slowServer({ latency: 400, bytesPerSecond: 50_000 });
+  await new Promise((resolve) => net.server.listen(0, "127.0.0.1", resolve));
+  const at = `http://127.0.0.1:${net.server.address().port}/`;
+  const browser = await launch();
+  try {
+    const start = performance.now();
+    const page = await open({ ...screens.phone, cpu: 6 }, browser, at);
+    const seconds = (performance.now() - start) / 1000;
+    const first = net.sent();
+    await page.until("navigator.serviceWorker.controller !== null", 900);
+    const all = net.sent();
+    console.log(`# first map in ${seconds.toFixed(1)} s and ${first} bytes; ${all} bytes to work offline`);
+    assert.ok(seconds < 15, `${seconds} s to the first map`);
+    assert.ok(first < 300_000, `${first} bytes to the first map`);
+    // The example on screen is fetched twice here: this server allows no caching.
+    assert.ok(all < 1_500_000, `${all} bytes to work offline`);
+
+    net.server.closeAllConnections();
+    net.server.close();
+    await page.go("");
+    await page.until('document.readyState === "complete" && document.getElementById("key").textContent.length > 0', 300);
+    await page.run('document.getElementById("example-series").click()');
+    await page.until('document.getElementById("key").textContent.length > 0 && !document.getElementById("status").textContent', 300);
+    await page.go("how.html?lang=en");
+    await page.until('document.querySelectorAll("#stills li").length === 4', 300);
+  } finally {
+    net.server.closeAllConnections();
+    net.server.close();
+    await browser.stop();
+  }
 });
 
 test("works with the browser's storage blocked", async () => {
