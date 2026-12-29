@@ -65,20 +65,24 @@ determinism() {
 web() {
   (cd web && npm ci --no-audit --no-fund && npm run lint && npm run prepare-data)
   local files
-  mapfile -t files < <(unit_files)
+  files=()
+  while IFS= read -r line || [ -n "$line" ]; do files+=("$line"); done < <(unit_files)
   counted web "${files[@]}"
 }
 
 browser() {
   (cd web && npm ci --no-audit --no-fund && npm run build)
   local files
-  mapfile -t files < <(cd web && find test/browser -name '*.test.*' | sort)
+  files=()
+  while IFS= read -r line || [ -n "$line" ]; do files+=("$line"); done < <(cd web && find test/browser -name '*.test.*' | sort)
   counted web-browser "${files[@]}"
 }
 
 # gate-parts.txt is the one list of parts: a whole run takes them all, and the gate
 # fails unless gate.yml starts exactly those.
-mapfile -t parts < gate-parts.txt
+# Not `mapfile`: the bash that macOS ships (3.2) does not have it.
+parts=()
+while IFS= read -r line || [ -n "$line" ]; do parts+=("$line"); done < gate-parts.txt
 
 run() {
   case "$1" in
