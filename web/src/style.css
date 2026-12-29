@@ -101,3 +101,4 @@ figure { min-width: 0; }
 .intro p { margin: 0.4rem 0; }
 #limits, #unvalidated, .official { font-size: 0.95rem; }
 .hatch { display: inline-block; width: 1.5rem; height: 0.9rem; vertical-align: middle; border: 1px solid var(--rule); background: repeating-linear-gradient(135deg, #afafaf 0 4px, #4f4f4f 4px 6px); }
+.days { display: flex; justify-content: space-between; }

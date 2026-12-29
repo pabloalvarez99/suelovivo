@@ -52,13 +52,15 @@
         <p id="reading" aria-live="polite"></p>
         <p id="margin-note" class="note" hidden></p>
         <div id="history" hidden>
+          <p id="history-top" class="axis"></p>
           <svg viewBox="-2 -2 304 124" role="img" aria-labelledby="history-title">
             <title id="history-title" data-t="historyAlt"></title>
             <path id="history-band" />
             <path class="zero" d="M0 60H300" />
             <path id="history-line" />
           </svg>
-          <p class="axis"><span id="history-bottom"></span> <span id="history-top"></span> <span data-t="day0"></span> <span id="history-end"></span></p>
+          <p id="history-bottom" class="axis"></p>
+          <p class="axis days"><span data-t="day0"></span> <span id="history-end"></span></p>
           <p class="note" data-t="historyNote"></p>
         </div>
         <div id="legend-notes">
@@ -83,7 +85,7 @@
           <p><a href="https://github.com/pabloalvarez99/suelovivo" data-t="code">Código abierto (MIT)</a></p>
         </details>
       </section>
-      <section class="why">
+      <section id="why" class="why">
         <h2 data-t="why">¿Por qué salen anillos?</h2>
         <svg viewBox="0 0 320 150" role="img" aria-labelledby="why-title">
           <title id="why-title" data-t="whyAlt"></title>
