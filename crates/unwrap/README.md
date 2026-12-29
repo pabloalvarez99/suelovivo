@@ -1,0 +1,94 @@
+# Phase unwrapping
+
+`suelovivo_unwrap::unwrap` takes wrapped radians and coherence on the same
+radar grid. It returns phase in radians and a four-connected component label.
+Label zero has NaN phase. Each positive label retains a separate unknown
+integer offset even when its pixels have high coherence.
+
+Use a stable reference within a component to convert to relative line-of-sight
+displacement. Components with no reference cannot be compared to that ground.
+Carry the mask and labels through geocoding. Interpolate only within a single
+label. A missing value represents unknown displacement.
+
+## Algorithm
+
+The integer winding of the principal phase differences is the imbalance at
+each face of the pixel graph. Merge faces across missing edges to retain the
+winding of holes and the outer boundary. Solve a minimum-cost flow on the dual
+graph with a network simplex. The integer cost for each turn on an edge is
+`1 + round(99 * c²)`, where `c` is the lower coherence of its two pixels.
+
+Solve tiles with 48-pixel cores and 10-pixel halos. Mask both banks of each
+nonzero flow inside the core and the two-pixel overlap. If a tile exceeds its
+pivot budget, mask its reporting area. Integrate the surviving gradients across
+tiles using exact integer cycle counts. Discard a connected region if two paths
+to a pixel give different cycle counts.
+
+Mask coherence below 0.50. An edge is ambiguous if its wrapped gradient is
+within `0.15 + 1.3 * (1 - c)` radians of half a cycle in either direction.
+Both pixels are masked. These thresholds are heuristics. An exact integer
+step is invisible to a single wrapped interferogram, even at high coherence.
+The local tile objective places cuts and prices candidate gradients. It
+provides neither a raster-wide optimum nor a statistical error bar.
+
+## Accuracy
+
+Run the exact tests, the exhaustive small-graph check, and the synthetic
+measurement with independent seeds.
+
+```sh
+cargo test --locked -p suelovivo-unwrap
+cargo run --locked --release -p suelovivo-unwrap --example cycle_errors -- 96 64 '' 301
+```
+
+Each synthetic case uses 64 scenes of 96 by 96 pixels. Coverage counts pixels
+tied to the fixed corner reference. A wrong pixel differs from its known
+integer phase cycle after the same reference. An unmarked jump joins two
+published pixels and has the wrong integer phase gradient. The input-slip
+denominator counts edges whose noisy true gradient exceeds half a cycle before
+wrapping.
+
+| Case | Anchored pixels / total | Wrong pixels / anchored | Unmarked jumps / published edges | Unmarked jumps / input slips |
+| --- | ---: | ---: | ---: | ---: |
+| Clean basin | 589,824 / 589,824 | 0 / 589,824 | 0 / 1,167,360 | none in input |
+| Noisy basin | 569,648 / 589,824 | 324 / 569,648 | 134 / 1,105,178 | 134 / 3,379 |
+| Weak corridor and masked hole | 254,646 / 589,824 | 0 / 254,646 | 0 / 498,985 | 0 / 9,255 |
+| Exact two-cycle discontinuity | 589,824 / 589,824 | 294,912 / 589,824 | 6,144 / 1,167,360 | 6,144 / 6,144 |
+
+The weak corridor separates the two banks. The corner fixes the gauge on one
+bank. The other needs a separate reference. Across the exact two-cycle step the
+input is indistinguishable from the clean basin, so the apparent absence of
+the step is not evidence of stability. Temporal redundancy and ground
+measurements are needed to check that case.
+
+### Observed input and an independent unwrapping
+
+`scripts/unwrap-asf.sh` compares the largest shared component with the published
+SNAPHU result in an [ASF HyP3 sample archive](https://hyp3-examples.s3.amazonaws.com/Burst_InSAR/SampleProductPackage/S1_136231_IW2_20200604_20200616_VV_INT80_636B.zip).
+The script caches the archive and checks its SHA-256. GDAL decodes the TIFFs
+for the comparison and is outside the crate.
+
+The overlapping component contains 279,090 of 285,053 pixels labeled by
+SNAPHU. Relative to its median offset, 18 of 279,090 pixels differ by at least
+one integer cycle. Seven of 552,281 shared neighbor gradients differ by an
+integer cycle. Fractional residual RMS is 0.145 radians. The comparison uses
+geocoded rasters and measures agreement between two processors. It has no
+independent ground-motion truth.
+
+ASF DAAC HyP3 2024, using ISCE 2.6.3. Contains modified Copernicus Sentinel data
+2020, processed by ESA. The dates are 2020-06-04 and 2020-06-16. The archive was
+released on 2024-11-08. [Product metadata](https://hyp3-examples.s3.amazonaws.com/Burst_InSAR/SampleMetadata/S1_136231_IW2_20200604_20200616_VV_INT80_636B_README.md.pdf).
+[Copernicus Sentinel data terms](https://cds.climate.copernicus.eu/licences/ec-sentinel).
+
+### Scale
+
+Run `nice -n 15 scripts/unwrap-scale.sh` on Linux. One release-mode process per
+row and scene on sc1, with the host under load. Wall time and peak RSS include
+synthetic input generation and validation.
+
+| Square side | Clean wall time (s) | Weak corridor wall time (s) | Clean peak RSS (MiB) | Weak corridor peak RSS (MiB) |
+| ---: | ---: | ---: | ---: | ---: |
+| 96 | 0.009 | 0.007 | 12.0 | 12.0 |
+| 192 | 0.023 | 0.016 | 12.0 | 12.0 |
+| 384 | 0.105 | 0.050 | 11.9 | 12.0 |
+| 768 | 0.176 | 0.154 | 27.6 | 26.6 |

@@ -13,7 +13,9 @@ workspace = true
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
+libm = "0.2"
 suelovivo-interferometry = { path = "../interferometry" }
 suelovivo-synth = { path = "../synth" }
 suelovivo-timeseries = { path = "../timeseries" }
 suelovivo-types = { path = "../types" }
+suelovivo-unwrap = { path = "../unwrap" }

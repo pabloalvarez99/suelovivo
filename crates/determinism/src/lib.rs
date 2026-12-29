@@ -79,6 +79,36 @@ pub fn digest() -> u64 {
         hash.floats(&grid.coherence.data);
     }
 
+    // This masked vortex forces a nonzero flow from the hole to the boundary.
+    let side = 70;
+    let wrapped = Raster {
+        width: side,
+        height: side,
+        data: (0..side * side)
+            .map(|k| {
+                let x = (k % side) as f32 - 30.3;
+                let y = (k / side) as f32 - 33.2;
+                if x.abs() < 2.5 && y.abs() < 2.5 {
+                    f32::NAN
+                } else {
+                    libm::atan2f(y, x)
+                }
+            })
+            .collect(),
+    };
+    let coherence = Raster {
+        width: side,
+        height: side,
+        data: (0..side * side)
+            .map(|k| if k / side == 33 { 0.55 } else { 0.9 })
+            .collect(),
+    };
+    let unwrapped = suelovivo_unwrap::unwrap(&wrapped, &coherence);
+    hash.floats(&unwrapped.phase.data);
+    for label in unwrapped.component.data {
+        hash.bytes(&label.to_le_bytes());
+    }
+
     // A series made from the phase itself, scaled to millimetres.
     let network = Network {
         days: vec![0.0, 12.0, 24.0, 36.0],
