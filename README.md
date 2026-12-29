@@ -4,8 +4,8 @@ How much the ground under your city is moving, measured from orbit.
 
 Early development. The viewer works; it currently shows a **simulation**, not a
 measurement of any real place: a synthetic radar pair over invented ground,
-processed by the same chain a real Sentinel-1 pair would take. No downloaded
-image has been processed yet.
+processed by the same chain a real Sentinel-1 pair would take. The viewer shows
+no downloaded image yet.
 
 ## What the viewer shows
 
