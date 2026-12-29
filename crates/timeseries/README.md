@@ -79,6 +79,12 @@ that holds the ground known to be still, inverts, and withholds what it cannot
 know: no history where a triplet fails to close, no rate where the last date is
 unresolved. Unknown is NaN, never zero.
 
+No reading is given where the data look missing. A series that never changes, or a
+margin that is zero, NaN or infinite, gives no rate. An observation or a wrapped
+phase of exactly zero is taken as a filled hole, also before a reference level is
+subtracted from it. A zero that stands for no data but has noise added to it, or
+was resampled into its neighbours, is not caught by this.
+
 A sharp step through the middle of a grid, moved half 4608 pixels, 4 seeds, 8
 dates every 12 days (`cargo run --release -p suelovivo-timeseries --example
 steps -- 4`). One cycle is 28 mm. This table was measured with the
