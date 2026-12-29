@@ -9,6 +9,7 @@ cargo test --locked --workspace
 cargo test --locked --release -q -p suelovivo-timeseries --test chain
 cargo build --locked --workspace --lib --target wasm32-unknown-unknown
 scripts/determinism.sh
+python3 -I scripts/third_party.py --check
 if [ -f web/package.json ]; then
   cd web
   npm ci --no-audit --no-fund
