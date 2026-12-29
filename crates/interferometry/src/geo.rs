@@ -98,7 +98,9 @@ pub fn geo_to_radar(orbit: &[StateVector], target: Vec3, guess: f64) -> Option<(
         let los = sub(target, p);
         let step = dot(los, v) / (dot(los, a) - dot(v, v));
         t -= step;
-        if step.abs() < 1e-10 {
+        // Times are seconds from a distant epoch, so the last digits of `t` set
+        // how small a step can get.
+        if step.abs() < (8.0 * f64::EPSILON * t.abs()).max(1e-10) {
             return Some((t, norm(sub(target, orbit_at(orbit, t).0))));
         }
     }

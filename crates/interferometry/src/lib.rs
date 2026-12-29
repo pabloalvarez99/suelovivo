@@ -20,6 +20,6 @@ pub use coregister::{GeometryMap, Node, resample as resample_secondary};
 pub use geocode::{Geocoded, geocode, line_of_sight};
 pub use goldstein::goldstein;
 pub use interferogram::{Interferogram, interferogram};
-pub use refine::{Look, amplitude_shift, spectral_diversity};
+pub use refine::{Diversity, Look, amplitude_shift, spectral_diversity};
 pub use resample::Sinc;
 pub use tops::{Ramp, RampColumn};

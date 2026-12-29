@@ -294,6 +294,22 @@ fn geometry_round_trips() {
 }
 
 #[test]
+fn zero_doppler_converges_with_times_from_a_distant_epoch() {
+    // Real orbits count seconds from an epoch years back, where an `f64` time
+    // only resolves about 0.1 µs.
+    const EPOCH: f64 = 8.0e8;
+    let mut g = geometry(7_071_000.0, LON);
+    let dem = dem();
+    let (t, r) = geo::pixel_to_radar(&g, 128.0, 17.0);
+    let p = geo::radar_to_geo(&g.orbit, t, r, |a, b| geo::dem_height(&dem, a, b)).unwrap();
+    for state in &mut g.orbit {
+        state.time += EPOCH;
+    }
+    let (t2, r2) = geo::geo_to_radar(&g.orbit, geo::to_ecef(p), EPOCH).unwrap();
+    assert!((t2 - EPOCH - t).abs() < 1e-5 && (r2 - r).abs() < 1e-4);
+}
+
+#[test]
 fn recovers_a_known_displacement() {
     let p = pair((0.0, 0.0));
     let map = GeometryMap::new(&p.reference, &p.secondary, &p.dem, 4, 8);
