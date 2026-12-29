@@ -28,4 +28,8 @@ function offline(): Plugin {
   };
 }
 
-export default defineConfig({ base: "./", plugins: [offline()] });
+export default defineConfig({
+  base: "./",
+  build: { rollupOptions: { input: ["index.html", "how.html"].map((page) => join(import.meta.dirname, page)) } },
+  plugins: [offline()],
+});

@@ -107,3 +107,19 @@ figure { min-width: 0; }
 .span label { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
 .span input { flex: 1 1 8rem; min-width: 0; accent-color: var(--link); }
 #history-marks { fill: none; stroke: var(--link); stroke-width: 1.5; }
+.how main { max-width: 40rem; margin: 0 auto; }
+.how a.name { color: inherit; text-decoration: none; }
+.how svg { display: block; width: 100%; height: auto; border: 1px solid var(--rule); }
+.how h2 { font-size: 1.1rem; margin: 1.5rem 0 0.5rem; }
+.how #motion { margin: 1rem 0 0.5rem; }
+.player { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.5rem; }
+.player input { flex: 1; min-width: 0; accent-color: var(--link); }
+#caption { min-height: 4.5rem; }
+#stills { list-style: none; padding: 0; }
+#stills li { margin-bottom: 1rem; }
+.how .ink { fill: currentColor; }
+.how .soil, .how .was, .how .old, .how .new { fill: none; stroke: currentColor; stroke-width: 2; }
+.how .was { stroke-dasharray: 3 3; opacity: 0.6; }
+.how .old { stroke-dasharray: 6 4; }
+.how .new { stroke: var(--warn); stroke-width: 2.8; }
+.how .faint { opacity: 0.7; }

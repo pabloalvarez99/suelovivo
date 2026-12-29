@@ -13,7 +13,8 @@ const marker = el("marker");
 const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
 const post = (request: Request) => worker.postMessage(request);
 
-let lang: Lang = navigator.language.startsWith("es") ? "es" : "en";
+const asked = new URLSearchParams(location.search).get("lang");
+let lang: Lang = asked === "es" || asked === "en" ? asked : navigator.language.startsWith("es") ? "es" : "en";
 let mode: Mode = "rings";
 /** Which example is open: two dates, or a year of them. */
 let example: "demo" | "series" = "demo";
@@ -120,6 +121,7 @@ function paint(): void {
   // With no map there is nothing to tap and no colours to explain.
   for (const id of ["reading", "legend", "legend-notes"]) el(id).hidden = failed !== undefined;
   if (!manifest) return;
+  el<HTMLAnchorElement>("how-link").href = `how.html?lang=${lang}`;
   el("title").textContent = manifest.title[lang];
   const zone = manifest.reference;
   el("zone").hidden = el("zone-key").hidden = !zone;

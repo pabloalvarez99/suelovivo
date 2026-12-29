@@ -118,7 +118,8 @@ async function open({ width, height, mobile, fontSize = 16 }, { socket } = main)
   const speak = async (lang) => {
     if (!(await run(`document.documentElement.lang.startsWith("${lang}")`))) await run('document.getElementById("lang").click()');
   };
-  return { run, until, speak, thrown, close: () => cdp(socket, "Target.closeTarget", { targetId }) };
+  const go = (path) => call("Page.navigate", { url: new URL(path, url).href });
+  return { run, until, speak, go, thrown, close: () => cdp(socket, "Target.closeTarget", { targetId }) };
 }
 
 /** What is wrong with the element, if anything: seen, and above what it warns about. */
@@ -226,6 +227,24 @@ test("a span of the series is told in words, with its margin", async () => {
   assert.match(await said(), /^Del día 180 al 192 no se distingue .* margen de ±\d+ mm/);
   await move("to", 15);
   assert.equal(await said(), "Elige dos fechas distintas.");
+  await page.close();
+});
+
+test("the explainer keeps its warnings and can be read without motion", async () => {
+  const page = await open(screens.phone);
+  for (const lang of ["es", "en"]) {
+    await page.go(`how.html?lang=${lang}`);
+    // The previous language's page is still there until this one has loaded.
+    await page.until(`location.search === "?lang=${lang}" && document.readyState === "complete"`);
+    await page.run("window.scrollTo(0, 0)");
+    for (const selector of ["#limits", "#unvalidated", "#official-text"]) {
+      assert.equal(await page.run(problem(selector)), "", `${lang} ${selector}`);
+    }
+    for (const { href } of guarded.links) assert.equal(await page.run(problem(`a[href="${href}"]`)), "", `${lang} ${href}`);
+    assert.ok(await page.run("document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+  }
+  await page.run('if (!document.getElementById("moving").hidden) document.getElementById("motion").click()');
+  assert.ok(await page.run('document.getElementById("stills").checkVisibility() && !document.getElementById("moving").checkVisibility()'));
   await page.close();
 });
 
