@@ -163,9 +163,10 @@ async function open({ width, height, mobile, fontSize = 16, cpu = 1 }, { socket 
 }
 
 /** What is wrong with the element, if anything: seen, and above what it warns about. */
-const problem = (selector, anywhere = false) => `(() => {
+const problem = (selector, anywhere = false, block = "") => `(() => {
   const node = document.querySelector(${JSON.stringify(selector)});
   if (!node) return "is not on the page";
+  if (${JSON.stringify(block)} && !node.closest(${JSON.stringify(block)})) return "has left its block";
   if (!node.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return "is hidden";
   const box = node.getBoundingClientRect();
   if (box.width < 40 || box.height < 10) return "has no room to be read";
@@ -186,7 +187,7 @@ const problem = (selector, anywhere = false) => `(() => {
   for (let n = node; n && n !== document.body; n = n.parentElement) {
     if (getComputedStyle(n).overflow !== "visible" && (n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1)) return "is cut off";
   }
-  for (const what of ${JSON.stringify(anywhere ? [] : guarded.warnsAbout)}) {
+  for (const what of ${JSON.stringify(anywhere || block ? [] : guarded.warnsAbout)}) {
     const target = document.querySelector(what);
     if (target?.checkVisibility() && box.bottom > target.getBoundingClientRect().top) return "sits below " + what;
   }
@@ -194,7 +195,7 @@ const problem = (selector, anywhere = false) => `(() => {
 })()`;
 
 test("the list still covers every kind of protection", () => {
-  assert.deepEqual(guarded.texts.map((t) => t.kind).sort(), ["agency", "limits", "nearby", "simulation", "sudden", "sudden-example", "unvalidated", "wait-limits", "whom-to-ask"]);
+  assert.deepEqual(guarded.texts.map((t) => t.kind).sort(), ["agency", "example-first", "limits", "nearby", "short", "simulation", "sudden", "sudden-example", "unvalidated", "wait-limits", "whom-to-ask"]);
   for (const name of ["SENAPRED", "SERNAGEOMIN"]) assert.ok(guarded.links.some((l) => l.name === name), name);
 });
 
@@ -209,14 +210,14 @@ for (const [screen, size] of Object.entries(screens)) {
       for (const example of ["demo", "series"]) {
         await page.run(`document.getElementById("example-${example}").click()`);
         await page.until('document.getElementById("key").textContent.length > 0 && !document.getElementById("status").textContent');
-        for (const { selector, kind, anywhere, ...text } of guarded.texts) {
+        for (const { selector, kind, anywhere, in: block, ...text } of guarded.texts) {
           const found = await page.run(`document.querySelector(${JSON.stringify(selector)})?.textContent.trim() ?? ""`);
           if (found !== text[lang]) wrong.push(`${example}: ${kind} reads "${found}"`);
-          const why = await page.run(problem(selector, anywhere));
+          const why = await page.run(problem(selector, anywhere, block));
           if (why) wrong.push(`${example}: ${kind} ${why}`);
         }
         for (const { name, href } of guarded.links) {
-          const why = await page.run(problem(`a[href="${href}"]`));
+          const why = await page.run(problem(`#warnings a[href="${href}"]`, false, "#warnings"));
           if (why) wrong.push(`${example}: link to ${name} ${why}`);
         }
       }
@@ -448,13 +449,21 @@ test("works with the browser's storage blocked", async () => {
   }
 });
 
-test("on a phone the map starts on the first screen, after every warning", async () => {
+test("on a phone the purpose, the short warning and the whole map need no scrolling, and the rest is one tap away", async () => {
   const page = await open(screens.phone);
   for (const lang of ["es", "en"]) {
     await page.go(`?lang=${lang}`);
     await page.until(`document.readyState === "complete" && document.documentElement.lang.startsWith("${lang}") && document.querySelector("#map.born") !== null`);
-    const top = await page.run('document.getElementById("map").getBoundingClientRect().top + scrollY');
-    assert.ok(top < (await page.run("innerHeight")) - 40, `${lang}: the map starts ${top} px down`);
+    const box = (id) => page.run(`(({ top, bottom, height }) => ({ top: top + scrollY, bottom: bottom + scrollY, height }))(document.getElementById("${id}").getBoundingClientRect())`);
+    const [purpose, short, map, reading, warnings] = [await box("purpose"), await box("short-text"), await box("map"), await box("reading"), await box("warnings")];
+    const screen = await page.run("innerHeight");
+    assert.ok(map.bottom <= screen, `${lang}: the map ends ${map.bottom} px down a screen of ${screen}`);
+    assert.ok(purpose.bottom <= short.top + 1 && short.bottom <= map.top, lang);
+    assert.ok(warnings.top >= reading.bottom && warnings.top - reading.bottom < 40, `${lang}: the warnings start ${warnings.top - reading.bottom} px after the reading`);
+    assert.ok(await page.run('(() => { const s = document.getElementById("short-text"); return s.getClientRects().length <= 2; })()'), `${lang}: the short warning takes more than two lines`);
+    await page.run('document.querySelector("#short a").click()');
+    await page.until('location.hash === "#warnings" && document.getElementById("warnings").getBoundingClientRect().top < innerHeight / 2');
+    await page.run("scrollTo(0, 0)");
   }
   await page.close();
 });

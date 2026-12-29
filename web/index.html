@@ -16,18 +16,8 @@
     <main>
       <section class="intro">
         <h1 data-t="question">¿Se está moviendo el suelo?</h1>
-        <p id="lead" data-t="lead"></p>
-        <p id="synthetic" class="warning" data-t="synthetic">Esto es un ejemplo inventado por un programa. No es ningún lugar real.</p>
-        <p id="limits" data-t="limits">No predice derrumbes ni avisa un derrumbe repentino, y no dice si tu casa es segura: que aquí no se vea movimiento no significa estar a salvo.</p>
-        <p id="sudden" data-t="sudden">Un hundimiento brusco entre dos pasadas puede verse como suelo quieto, mucho más chico de lo que fue, o hasta como si hubiera subido. Tener más fechas no lo arregla.</p>
-        <p id="sudden-example" data-t="suddenExample">Ejemplo, en una simulación: un hundimiento de 6,7 cm se vio como 1,1 cm (medidos en la línea de vista del satélite, en diagonal). Si ves grietas nuevas, créele a las grietas y no a este mapa.</p>
-        <p id="unvalidated" data-t="unvalidated">Método sin validar: todavía no se ha comparado con GPS ni lo ha revisado un geólogo.</p>
-        <p class="official">
-          <span id="official-text" data-t="official">Ante una emergencia o una grieta nueva, no uses esta página: sigue a la autoridad.</span>
-          <a href="https://senapred.cl">SENAPRED</a> ·
-          <a href="https://www.sismologia.cl">Centro Sismológico Nacional</a> ·
-          <a href="https://www.sernageomin.cl">SERNAGEOMIN</a>
-        </p>
+        <p id="purpose" data-t="purpose">Así lo mide un satélite (ejemplo inventado).</p>
+        <p id="short" class="warning"><a href="#warnings"><span id="short-text" data-t="short">No avisa derrumbes. Si ves grietas nuevas, créeles a las grietas.</span> <span data-t="more">Ver más</span></a></p>
       </section>
 
       <figure>
@@ -54,6 +44,24 @@
           <p id="key"></p>
         </div>
         <p id="reading" aria-live="polite"></p>
+      </figure>
+
+      <section id="warnings" aria-labelledby="warnings-title">
+        <h2 id="warnings-title" data-t="warnings">Antes de creerle a este mapa</h2>
+        <p id="synthetic" class="warning" data-t="synthetic">Esto es un ejemplo inventado por un programa. No es ningún lugar real.</p>
+        <p id="limits" data-t="limits">No predice derrumbes ni avisa un derrumbe repentino, y no dice si tu casa es segura: que aquí no se vea movimiento no significa estar a salvo.</p>
+        <p id="sudden" data-t="sudden">Un hundimiento brusco entre dos pasadas puede verse como suelo quieto, mucho más chico de lo que fue, o hasta como si hubiera subido. Tener más fechas no lo arregla.</p>
+        <p id="sudden-example" data-t="suddenExample">Ejemplo, en una simulación: un hundimiento de 6,7 cm se vio como 1,1 cm (medidos en la línea de vista del satélite, en diagonal). Si ves grietas nuevas, créele a las grietas y no a este mapa.</p>
+        <p id="unvalidated" data-t="unvalidated">Método sin validar: todavía no se ha comparado con GPS ni lo ha revisado un geólogo.</p>
+        <p class="official">
+          <span id="official-text" data-t="official">Ante una emergencia o una grieta nueva, no uses esta página: sigue a la autoridad.</span>
+          <a href="https://senapred.cl">SENAPRED</a> ·
+          <a href="https://www.sismologia.cl">Centro Sismológico Nacional</a> ·
+          <a href="https://www.sernageomin.cl">SERNAGEOMIN</a>
+        </p>
+      </section>
+
+      <div class="details">
         <p id="margin-note" class="note" hidden></p>
         <div id="history" hidden>
           <p id="history-top" class="axis"></p>
@@ -81,9 +89,10 @@
         <p id="zone-key" class="note" data-t="zoneKey" hidden></p>
         <p id="status" role="status"></p>
         <noscript><p>Esta página necesita JavaScript para dibujar el mapa.</p></noscript>
-      </figure>
+      </div>
 
       <section class="answer">
+        <p id="lead" data-t="lead"></p>
         <h2 data-t="wait">¿Cuánto hay que esperar para verlo?</h2>
         <table id="wait">
           <thead>
