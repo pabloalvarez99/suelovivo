@@ -167,6 +167,65 @@ pub fn radar_to_geo(
     None
 }
 
+/// Height of the highest ground, m, assumed when looking past a swath for
+/// terrain that folds into it.
+const HIGHEST: f64 = 7000.0;
+
+/// Slant ranges at time `t` that the terrain returns from more than one place
+/// (layover), as sorted disjoint intervals in m. The ground is walked along the
+/// zero-Doppler line in `step` metres, far enough past `near` and `far` for high
+/// ground to fold back between them. Unknown terrain is skipped, so a fold
+/// whose other side lies outside `dem` goes unseen. `None` if the ends of the
+/// swath cannot be placed on the ground.
+pub fn layover(
+    orbit: &[StateVector],
+    t: f64,
+    near: f64,
+    far: f64,
+    dem: &Dem,
+    step: f64,
+) -> Option<Vec<(f64, f64)>> {
+    let a = radar_to_geo(orbit, t, near, |_, _| Some(0.0))?;
+    let b = radar_to_geo(orbit, t, far, |_, _| Some(0.0))?;
+    let satellite = orbit_at(orbit, t).0;
+    let length = norm(sub(to_ecef(b), to_ecef(a)));
+    // Ground at height h is seen where ground h / tan(incidence) farther out
+    // would be; incidence is above 29 degrees in every Sentinel-1 swath.
+    let past = 1.8 * HIGHEST / length;
+    let count = (length * (1.0 + 2.0 * past) / step).ceil() as usize;
+    let ranges: Vec<f64> = (0..=count)
+        .filter_map(|k| {
+            let u = -past + (1.0 + 2.0 * past) * k as f64 / count as f64;
+            let (lat, lon) = (a.lat + u * (b.lat - a.lat), a.lon + u * (b.lon - a.lon));
+            let height = dem_height(dem, lat, lon)?;
+            Some(norm(sub(satellite, to_ecef(Geodetic { lat, lon, height }))))
+        })
+        .collect();
+    Some(folds(&ranges))
+}
+
+/// The values a path along `ranges` visits more than once: wherever it steps
+/// back, from the lowest value still to come to the highest already reached.
+fn folds(ranges: &[f64]) -> Vec<(f64, f64)> {
+    let mut lowest = ranges.to_vec();
+    for k in (1..lowest.len()).rev() {
+        lowest[k - 1] = lowest[k - 1].min(lowest[k]);
+    }
+    let mut highest = f64::NEG_INFINITY;
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    for k in 1..ranges.len() {
+        highest = highest.max(ranges[k - 1]);
+        if ranges[k] < ranges[k - 1] {
+            // Both bounds only grow along the path, so intervals arrive sorted.
+            match out.last_mut() {
+                Some(last) if lowest[k] <= last.1 => last.1 = highest,
+                _ => out.push((lowest[k], highest)),
+            }
+        }
+    }
+    out
+}
+
 /// Bilinear terrain height, `None` outside the grid.
 pub fn dem_height(dem: &Dem, lat: f64, lon: f64) -> Option<f64> {
     let y = (dem.north - lat) / dem.lat_step;
