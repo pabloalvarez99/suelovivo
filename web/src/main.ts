@@ -1,4 +1,5 @@
 import { between, curve } from "./curve";
+import { firstLang, keepLang } from "./lang";
 import "./style.css";
 import type { Lang, Manifest, Mode, Reading, Request, Response } from "./scene";
 import { TEXT } from "./text";
@@ -13,8 +14,7 @@ const marker = el("marker");
 const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
 const post = (request: Request) => worker.postMessage(request);
 
-const asked = new URLSearchParams(location.search).get("lang");
-let lang: Lang = asked === "es" || asked === "en" ? asked : navigator.language.startsWith("es") ? "es" : "en";
+let lang: Lang = firstLang();
 let mode: Mode = "rings";
 /** Which example is open: two dates, or a year of them. */
 let example: "demo" | "series" = "demo";
@@ -263,6 +263,7 @@ for (const name of ["demo", "series"] as const) {
 }
 el("lang").addEventListener("click", () => {
   lang = lang === "es" ? "en" : "es";
+  keepLang(lang);
   paint();
 });
 

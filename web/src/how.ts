@@ -1,12 +1,12 @@
 import "./style.css";
 import { SECONDS, STILLS, frame, scene } from "./draw";
 import { HOW } from "./how-text";
+import { firstLang, keepLang } from "./lang";
 import type { Lang } from "./scene";
 
 const el = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
 
-const asked = new URLSearchParams(location.search).get("lang");
-let lang: Lang = asked === "es" || asked === "en" ? asked : navigator.language.startsWith("es") ? "es" : "en";
+let lang: Lang = firstLang();
 
 const clock = el<HTMLInputElement>("clock");
 const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -60,6 +60,7 @@ function paint(): void {
 
 el("lang").addEventListener("click", () => {
   lang = lang === "es" ? "en" : "es";
+  keepLang(lang);
   paint();
   setPlaying(playing);
 });

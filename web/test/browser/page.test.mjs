@@ -194,7 +194,7 @@ const problem = (selector, anywhere = false) => `(() => {
 })()`;
 
 test("the list still covers every kind of protection", () => {
-  assert.deepEqual(guarded.texts.map((t) => t.kind).sort(), ["agency", "limits", "nearby", "simulation", "unvalidated", "whom-to-ask"]);
+  assert.deepEqual(guarded.texts.map((t) => t.kind).sort(), ["agency", "limits", "nearby", "simulation", "two-dates", "unvalidated", "wait-limits", "whom-to-ask"]);
   for (const name of ["SENAPRED", "SERNAGEOMIN"]) assert.ok(guarded.links.some((l) => l.name === name), name);
 });
 
@@ -405,6 +405,23 @@ test("the map is read with the arrow keys alone", async () => {
   await press("ArrowRight", 39);
   await page.until(`document.getElementById("reading").textContent !== ${JSON.stringify(before)}`);
   assert.match(await read(), /mm|no se sabe/);
+  await page.close();
+});
+
+test("the chosen language is remembered, on both pages", async () => {
+  const page = await open(screens.phone);
+  const speaks = (lang, how) =>
+    page.until(`document.readyState === "complete" && location.pathname.endsWith("how.html") === ${how} && document.documentElement.lang.startsWith("${lang}")`);
+  for (const lang of ["en", "es"]) {
+    await page.go(`how.html?lang=${lang === "en" ? "es" : "en"}`);
+    await page.until(`location.search !== "" && document.readyState === "complete"`);
+    await page.run('document.getElementById("lang").click()');
+    assert.equal(await page.run("location.search"), "", "the old ?lang= must not outlast the choice");
+    await page.go("");
+    await speaks(lang, false);
+    await page.go("how.html");
+    await speaks(lang, true);
+  }
   await page.close();
 });
 

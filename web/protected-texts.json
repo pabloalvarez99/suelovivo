@@ -1,6 +1,9 @@
 {
   "comment": "Texts that protect people. test/browser fails if one is missing in either language, cannot be seen on a phone or a desktop, or sits below what it warns about (those marked anywhere have their own place further down). Change this file only on purpose.",
-  "warnsAbout": ["#map", "#reading"],
+  "warnsAbout": [
+    "#map",
+    "#reading"
+  ],
   "texts": [
     {
       "kind": "simulation",
@@ -13,6 +16,12 @@
       "selector": "#limits",
       "es": "No predice derrumbes ni dice si tu casa es segura: que aquí no se vea movimiento no significa estar a salvo.",
       "en": "It does not predict collapses or say whether your home is safe: seeing no movement here does not mean you are safe."
+    },
+    {
+      "kind": "two-dates",
+      "selector": "#two-dates",
+      "es": "Con dos fechas, un hundimiento brusco puede verse igual que un suelo quieto. Por eso no ver movimiento aquí no significa estar a salvo.",
+      "en": "With two dates, a sudden subsidence can look the same as ground that is still. So seeing no movement here does not mean you are safe."
     },
     {
       "kind": "unvalidated",
@@ -39,11 +48,27 @@
       "anywhere": true,
       "es": "Para saber qué se sabe de ese lugar, pregunta a SERNAGEOMIN (geología, minería y relaves). Para saber qué hacer y por dónde evacuar, a SENAPRED y a tu municipalidad. Esta página no reemplaza a ninguno.",
       "en": "To learn what is known about that place, ask SERNAGEOMIN (geology, mining and tailings). For what to do and how to evacuate, ask SENAPRED and your municipality. This page replaces none of them."
+    },
+    {
+      "kind": "wait-limits",
+      "selector": "#wait-note",
+      "anywhere": true,
+      "es": "En una simulación, en el centro de una zona de unos 600 m que baja en vertical, con una pasada cada 12 días. Los plazos son aproximados y con imágenes reales puede que haya que esperar más. No sirve para un hundimiento brusco ni dice qué pasará después.",
+      "en": "In a simulation, at the centre of a patch about 600 m across sinking straight down, with a pass every 12 days. The times are approximate and with real images the wait may be longer. It does not cover a sudden subsidence or say what happens next."
     }
   ],
   "links": [
-    { "name": "SENAPRED", "href": "https://senapred.cl" },
-    { "name": "SERNAGEOMIN", "href": "https://www.sernageomin.cl" },
-    { "name": "Centro Sismológico Nacional", "href": "https://www.sismologia.cl" }
+    {
+      "name": "SENAPRED",
+      "href": "https://senapred.cl"
+    },
+    {
+      "name": "SERNAGEOMIN",
+      "href": "https://www.sernageomin.cl"
+    },
+    {
+      "name": "Centro Sismológico Nacional",
+      "href": "https://www.sismologia.cl"
+    }
   ]
 }
