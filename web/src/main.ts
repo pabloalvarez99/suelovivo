@@ -85,7 +85,7 @@ function paint(): void {
   for (const e of ["demo", "series"] as const) el(`example-${e}`).setAttribute("aria-pressed", String(e === example));
   plot();
   // With no map there is nothing to tap and no colours to explain.
-  for (const id of ["reading", "legend"]) el(id).hidden = failed !== undefined;
+  for (const id of ["reading", "legend", "legend-notes"]) el(id).hidden = failed !== undefined;
   if (!manifest) return;
   el("title").textContent = manifest.title[lang];
   const zone = manifest.reference;
@@ -152,6 +152,11 @@ worker.addEventListener("message", (event: MessageEvent<Response>) => {
     canvas.classList.add("born");
   } else if (message.type === "reading") {
     reading = message.reading;
+    paint();
+    // On a phone the answer can fall below the screen: bring it into view.
+    const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el("reading").scrollIntoView({ block: "nearest", behavior: smooth ? "smooth" : "auto" });
+    return;
   } else {
     console.error(message.message);
     failed = message.type === "refused" ? "refused" : "failed";

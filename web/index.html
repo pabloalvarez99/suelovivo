@@ -37,12 +37,10 @@
           <div id="marker" hidden></div>
         </div>
         <p id="scale" hidden><span id="scale-bar" aria-hidden="true"></span> <span id="scale-label"></span> <span class="north">↑ N</span></p>
-        <p id="zone-key" class="note" data-t="zoneKey" hidden></p>
-        <p id="status" role="status"></p>
-        <noscript><p>Esta página necesita JavaScript para dibujar el mapa.</p></noscript>
-      </figure>
-
-      <section class="answer">
+        <div id="legend">
+          <div class="bar" aria-hidden="true"></div>
+          <p id="key"></p>
+        </div>
         <p id="reading" aria-live="polite"></p>
         <p id="margin-note" class="note" hidden></p>
         <div id="history" hidden>
@@ -55,12 +53,16 @@
           <p class="axis"><span id="history-bottom"></span> <span id="history-top"></span> <span data-t="day0"></span> <span id="history-end"></span></p>
           <p class="note" data-t="historyNote"></p>
         </div>
-        <div id="legend">
-          <div class="bar" aria-hidden="true"></div>
-          <p id="key"></p>
+        <div id="legend-notes">
           <p id="key-order" class="note" data-t="ringsWarm"></p>
           <p class="note" data-t="grey"></p>
         </div>
+        <p id="zone-key" class="note" data-t="zoneKey" hidden></p>
+        <p id="status" role="status"></p>
+        <noscript><p>Esta página necesita JavaScript para dibujar el mapa.</p></noscript>
+      </figure>
+
+      <section class="answer">
         <dl>
           <dt data-t="time">Cuándo</dt>
           <dd id="when"></dd>
