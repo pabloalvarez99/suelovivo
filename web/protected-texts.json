@@ -1,45 +1,63 @@
 {
-  "comment": "Texts that protect people. test/browser fails if one is missing in either language, cannot be seen on a phone or a desktop, or sits below what it warns about (those marked anywhere have their own place further down). Change this file only on purpose.",
+  "comment": "Texts that protect people. test/browser fails if one is missing in either language, cannot be seen on a phone or a desktop, or is out of place: the short ones above the map, those with 'in' inside that block right after the map and its reading, those marked anywhere further down. Change this file only on purpose.",
   "warnsAbout": [
     "#map",
     "#reading"
   ],
   "texts": [
     {
+      "kind": "example-first",
+      "selector": "#purpose",
+      "es": "Así lo mide un satélite (ejemplo inventado).",
+      "en": "How a satellite measures it (invented example)."
+    },
+    {
+      "kind": "short",
+      "selector": "#short-text",
+      "es": "No avisa derrumbes. Si ves grietas nuevas, créeles a las grietas.",
+      "en": "No collapse warnings here. If you see new cracks, believe the cracks."
+    },
+    {
       "kind": "simulation",
       "selector": "#synthetic",
       "es": "Esto es una simulación hecha por un programa. No es ningún lugar real y no dice nada sobre tu casa ni tu barrio.",
-      "en": "This is a simulation made by a program. It is not a real place and says nothing about your home or neighbourhood."
+      "en": "This is a simulation made by a program. It is not a real place and says nothing about your home or neighbourhood.",
+      "in": "#warnings"
     },
     {
       "kind": "limits",
       "selector": "#limits",
       "es": "No predice derrumbes ni avisa un derrumbe repentino, y no dice si tu casa es segura: que aquí no se vea movimiento no significa estar a salvo.",
-      "en": "It does not predict collapses or warn of a sudden collapse, and does not say whether your home is safe: seeing no movement here does not mean you are safe."
+      "en": "It does not predict collapses or warn of a sudden collapse, and does not say whether your home is safe: seeing no movement here does not mean you are safe.",
+      "in": "#warnings"
     },
     {
       "kind": "sudden",
       "selector": "#sudden",
       "es": "Un hundimiento brusco entre dos pasadas puede verse como suelo quieto, mucho más chico de lo que fue, o hasta como si hubiera subido. Tener más fechas no lo arregla.",
-      "en": "A sudden subsidence between two passes can look like still ground, much smaller than it was, or even as if the ground had risen. Having more dates does not fix it."
+      "en": "A sudden subsidence between two passes can look like still ground, much smaller than it was, or even as if the ground had risen. Having more dates does not fix it.",
+      "in": "#warnings"
     },
     {
       "kind": "sudden-example",
       "selector": "#sudden-example",
       "es": "Ejemplo, en una simulación: un hundimiento de 6,7 cm se vio como 1,1 cm (medidos en la línea de vista del satélite, en diagonal). Si ves grietas nuevas, créele a las grietas y no a este mapa.",
-      "en": "Example, in a simulation: a subsidence of 6.7 cm showed as 1.1 cm (measured along the satellite's line of sight, at a slant). If you see new cracks, believe the cracks, not this map."
+      "en": "Example, in a simulation: a subsidence of 6.7 cm showed as 1.1 cm (measured along the satellite's line of sight, at a slant). If you see new cracks, believe the cracks, not this map.",
+      "in": "#warnings"
     },
     {
       "kind": "unvalidated",
       "selector": "#unvalidated",
       "es": "Método sin validar: todavía no se ha comparado con GPS ni lo ha revisado un geólogo.",
-      "en": "Method not validated: it has not yet been checked against GPS or reviewed by a geologist."
+      "en": "Method not validated: it has not yet been checked against GPS or reviewed by a geologist.",
+      "in": "#warnings"
     },
     {
       "kind": "agency",
       "selector": "#official-text",
       "es": "Ante una emergencia o una grieta nueva, no uses esta página: sigue a la autoridad.",
-      "en": "In an emergency, or if a new crack appears, do not rely on this page: follow the authorities."
+      "en": "In an emergency, or if a new crack appears, do not rely on this page: follow the authorities.",
+      "in": "#warnings"
     },
     {
       "kind": "nearby",
