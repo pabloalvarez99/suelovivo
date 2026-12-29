@@ -91,6 +91,9 @@ version = "0.1.0"
 [[package]]
 name = "suelovivo-unwrap"
 version = "0.1.0"
+dependencies = [
+ "suelovivo-types",
+]
 
 [[package]]
 name = "terreno-cog"
