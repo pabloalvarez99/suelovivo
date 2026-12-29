@@ -26,8 +26,8 @@
     {
       "kind": "sudden-example",
       "selector": "#sudden-example",
-      "es": "Ejemplo, en una simulación: un hundimiento de 6,7 cm se vio como 1,1 cm (medidos en diagonal, hacia el satélite). Si ves grietas nuevas, créele a las grietas y no a este mapa.",
-      "en": "Example, in a simulation: a subsidence of 6.7 cm showed as 1.1 cm (measured at a slant, towards the satellite). If you see new cracks, believe the cracks, not this map."
+      "es": "Ejemplo, en una simulación: un hundimiento de 6,7 cm se vio como 1,1 cm (medidos en la línea de vista del satélite, en diagonal). Si ves grietas nuevas, créele a las grietas y no a este mapa.",
+      "en": "Example, in a simulation: a subsidence of 6.7 cm showed as 1.1 cm (measured along the satellite's line of sight, at a slant). If you see new cracks, believe the cracks, not this map."
     },
     {
       "kind": "unvalidated",
