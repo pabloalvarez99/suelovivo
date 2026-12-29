@@ -43,10 +43,17 @@ function readingText(r: Reading): string {
   return (r.los > 0 ? t.toward : t.away)(number(Math.abs(r.los)), margin);
 }
 
-/** The rate of a series, whose margin is already a 95 % interval. */
+/** Same as `MIN_RATE_DAYS` in the Rust crate: a shorter history gets no rate. */
+const MIN_RATE_DAYS = 360;
+
+/** The rate of a series, whose margin is already an interval. */
 function rateText(r: Reading): string {
   const t = TEXT[lang];
-  if (!Number.isFinite(r.velocity) || !Number.isFinite(r.ci95)) return t.noRate;
+  if (!Number.isFinite(r.velocity) || !Number.isFinite(r.ci95)) {
+    const dated = (manifest?.days ?? []).filter((_, i) => Number.isFinite(r.series?.[i]));
+    const short = dated.length > 0 && dated[dated.length - 1]! - dated[0]! < MIN_RATE_DAYS;
+    return short ? t.noRateShort : t.noRate;
+  }
   const margin = number(Math.ceil(r.ci95));
   if (Math.abs(r.velocity) < Math.ceil(r.ci95)) return t.stillRate(margin);
   return (r.velocity > 0 ? t.towardRate : t.awayRate)(number(Math.abs(r.velocity)), margin);
@@ -136,7 +143,9 @@ function paint(): void {
   // A scene with rings alone has no measured margin to quote.
   const margin = Number.isFinite(marginMm) ? number(Math.ceil(marginMm)) : undefined;
   el("key").textContent = isSeries
-    ? t.rateKey(number(rangeMm), margin!)
+    ? margin === undefined
+      ? t.noRateKey
+      : t.rateKey(number(rangeMm), margin)
     : mode === "rings"
       ? t.ringsKey(ringMm(), margin)
       : t.mmKey(number(rangeMm), margin);

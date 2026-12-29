@@ -143,5 +143,6 @@ figure { min-width: 0; }
   figcaption { font-size: 0.95rem; margin-bottom: 0.2rem; }
 }
 #short a { display: block; color: inherit; min-height: 2.75rem; }
+#short [data-t="more"] { color: var(--link); text-decoration: underline; }
 #warnings { margin: 0.75rem 0; }
 #warnings h2 { font-size: 1.1rem; margin: 0.5rem 0; }

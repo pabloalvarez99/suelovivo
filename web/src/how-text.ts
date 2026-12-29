@@ -1,5 +1,5 @@
 import type { Lang } from "./scene";
-import { TEXT } from "./text";
+import { TEXT } from "./text.ts";
 
 const es = {
   title: "Cómo sabe un satélite que el suelo se mueve",

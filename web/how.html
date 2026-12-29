@@ -7,6 +7,8 @@
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="data:," />
     <title>Cómo sabe un satélite que el suelo se mueve · suelovivo</title>
+    <!-- Without scripts these would be empty boxes and dead buttons. -->
+    <noscript><style>#lang, #motion { display: none; }</style></noscript>
   </head>
   <body class="how">
     <header>
@@ -15,7 +17,7 @@
     </header>
     <main>
       <h1 data-t="title">Cómo sabe un satélite que el suelo se mueve</h1>
-      <p id="limits" data-t="limits">No predice derrumbes ni dice si tu casa es segura: que aquí no se vea movimiento no significa estar a salvo.</p>
+      <p id="limits" data-t="limits">No predice derrumbes ni avisa un derrumbe repentino, y no dice si tu casa es segura: que aquí no se vea movimiento no significa estar a salvo.</p>
       <p id="unvalidated" data-t="unvalidated">Método sin validar: todavía no se ha comparado con GPS ni lo ha revisado un geólogo.</p>
       <p class="official">
         <span id="official-text" data-t="official">Ante una emergencia o una grieta nueva, no uses esta página: sigue a la autoridad.</span>
@@ -23,6 +25,18 @@
         <a href="https://www.sismologia.cl">Centro Sismológico Nacional</a> ·
         <a href="https://www.sernageomin.cl">SERNAGEOMIN</a>
       </p>
+      <noscript>
+        <p>Esta página necesita JavaScript para dibujar la explicación. Las advertencias y los enlaces oficiales se leen igual.</p>
+        <p lang="en">This page needs JavaScript to draw the explanation. <a href="#warnings-en">Read the warnings and official links in English</a>.</p>
+      </noscript>
+      <noscript>
+        <div id="warnings-en" lang="en">
+          <h2>Before you trust this page</h2>
+          <p>It does not predict collapses or warn of a sudden collapse, and does not say whether your home is safe: seeing no movement here does not mean you are safe.</p>
+          <p>Method not validated: it has not yet been checked against GPS or reviewed by a geologist.</p>
+          <p>In an emergency, or if a new crack appears, do not rely on this page: follow the authorities. <a href="https://senapred.cl">SENAPRED</a> · <a href="https://www.sismologia.cl">Centro Sismológico Nacional</a> · <a href="https://www.sernageomin.cl">SERNAGEOMIN</a></p>
+        </div>
+      </noscript>
 
       <button id="motion" type="button"></button>
       <section id="moving" hidden>
@@ -43,7 +57,6 @@
         <li data-t="cannotFuture"></li>
       </ul>
       <p><a href="./" data-t="back">Volver al mapa</a></p>
-      <noscript><p>Esta página necesita JavaScript para dibujar la explicación.</p></noscript>
     </main>
     <script type="module" src="/src/how.ts"></script>
   </body>
