@@ -6,8 +6,10 @@
 //! satellite, relative to the first date and to whatever reference area the
 //! caller subtracted.
 
+mod correct;
 mod linear;
 
+pub use correct::{Fit, Trend, reference_to, remove_trend, scatter_in};
 use suelovivo_types::Raster;
 
 /// Days in a Julian year.
