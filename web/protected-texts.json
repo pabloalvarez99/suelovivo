@@ -1,5 +1,5 @@
 {
-  "comment": "Texts that protect people. test/browser fails if one is missing in either language, cannot be seen on a phone or a desktop, or sits below what it warns about. Change this file only on purpose.",
+  "comment": "Texts that protect people. test/browser fails if one is missing in either language, cannot be seen on a phone or a desktop, or sits below what it warns about (those marked anywhere have their own place further down). Change this file only on purpose.",
   "warnsAbout": ["#map", "#reading"],
   "texts": [
     {
@@ -25,6 +25,20 @@
       "selector": "#official-text",
       "es": "Ante una emergencia o una grieta nueva, no uses esta página: sigue a la autoridad.",
       "en": "In an emergency, or if a new crack appears, do not rely on this page: follow the authorities."
+    },
+    {
+      "kind": "nearby",
+      "selector": "#near-limits",
+      "anywhere": true,
+      "es": "Esta página no puede decirte si es seguro, y no ver movimiento aquí no significa estar a salvo: el satélite pasa cada tantos días, no ve bajo tierra y donde hay obras o vegetación no mide.",
+      "en": "This page cannot tell you whether it is safe, and seeing no movement here does not mean you are safe: the satellite passes only every few days, sees nothing underground and cannot measure over earthworks or vegetation."
+    },
+    {
+      "kind": "whom-to-ask",
+      "selector": "#near-ask",
+      "anywhere": true,
+      "es": "Para saber qué se sabe de ese lugar, pregunta a SERNAGEOMIN (geología, minería y relaves). Para saber qué hacer y por dónde evacuar, a SENAPRED y a tu municipalidad. Esta página no reemplaza a ninguno.",
+      "en": "To learn what is known about that place, ask SERNAGEOMIN (geology, mining and tailings). For what to do and how to evacuate, ask SENAPRED and your municipality. This page replaces none of them."
     }
   ],
   "links": [

@@ -106,6 +106,7 @@ function paint(): void {
   }
   canvas.setAttribute("aria-label", t.map);
   el("view").setAttribute("aria-label", t.view);
+  el("examples").setAttribute("aria-label", t.examples);
   for (const m of ["rings", "mm"] as const) el(`mode-${m}`).setAttribute("aria-pressed", String(m === mode));
 
   el("status").textContent = failed ? t[failed] : manifest ? "" : t.loading;
