@@ -1,7 +1,7 @@
 // Drives the built page (dist/) in a headless Chromium over the DevTools protocol.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
@@ -21,27 +21,27 @@ const server = createServer((request, response) => {
   response.end(readFileSync(file));
 });
 
-let chrome, profile, socket, url;
+let url, binary, main;
 let next = 0;
 const waiting = new Map();
 
-function cdp(method, params = {}, sessionId) {
+function cdp(socket, method, params = {}, sessionId) {
   const id = ++next;
   socket.send(JSON.stringify({ id, method, params, sessionId }));
   return new Promise((resolve, reject) => waiting.set(id, { resolve, reject }));
 }
 
-before(async () => {
-  const binary = [process.env.CHROME, "/usr/bin/chromium", "/usr/bin/google-chrome", "/usr/bin/chromium-browser"]
-    .find((path) => path && existsSync(path));
-  assert.ok(binary, "no Chromium or Chrome found: set CHROME to its path");
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  url = `http://127.0.0.1:${server.address().port}/`;
-  profile = mkdtempSync(join(tmpdir(), "suelovivo-"));
+/** Starts a browser on a new profile, with `preferences` already set. */
+async function launch(preferences) {
+  const profile = mkdtempSync(join(tmpdir(), "suelovivo-"));
+  if (preferences) {
+    mkdirSync(join(profile, "Default"));
+    writeFileSync(join(profile, "Default", "Preferences"), JSON.stringify(preferences));
+  }
   const flags = ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run"];
   if (process.env.CI) flags.push("--no-sandbox");
   // Its own process group, so that the helper processes die with it.
-  chrome = spawn(binary, [...flags, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
+  const chrome = spawn(binary, [...flags, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
   const endpoint = await new Promise((resolve, reject) => {
     let log = "";
     chrome.stderr.on("data", (chunk) => {
@@ -51,7 +51,7 @@ before(async () => {
     });
     chrome.on("exit", () => reject(new Error(`Chromium exited: ${log}`)));
   });
-  socket = new WebSocket(endpoint);
+  const socket = new WebSocket(endpoint);
   await new Promise((resolve) => socket.addEventListener("open", resolve));
   socket.addEventListener("message", ({ data }) => {
     const message = JSON.parse(data);
@@ -61,24 +61,42 @@ before(async () => {
     if (message.error) call.reject(new Error(message.error.message));
     else call.resolve(message.result);
   });
-});
-
-after(async () => {
-  socket?.close();
-  server.close();
-  if (chrome) {
+  const stop = async () => {
+    socket.close();
     const gone = new Promise((resolve) => chrome.on("exit", resolve));
     process.kill(-chrome.pid);
     await gone;
-  }
-  if (profile) rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  };
+  return { socket, stop };
+}
+
+before(async () => {
+  binary = [process.env.CHROME, "/usr/bin/chromium", "/usr/bin/google-chrome", "/usr/bin/chromium-browser"]
+    .find((path) => path && existsSync(path));
+  assert.ok(binary, "no Chromium or Chrome found: set CHROME to its path");
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  url = `http://127.0.0.1:${server.address().port}/`;
+  main = await launch();
+});
+
+after(async () => {
+  server.close();
+  await main?.stop();
 });
 
 /** A fresh tab at the given screen size, with a way to run code in it. */
-async function open({ width, height, mobile, fontSize = 16 }) {
-  const { targetId } = await cdp("Target.createTarget", { url: "about:blank" });
-  const { sessionId } = await cdp("Target.attachToTarget", { targetId, flatten: true });
-  const call = (method, params) => cdp(method, params, sessionId);
+async function open({ width, height, mobile, fontSize = 16 }, { socket } = main) {
+  const { targetId } = await cdp(socket, "Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await cdp(socket, "Target.attachToTarget", { targetId, flatten: true });
+  const call = (method, params) => cdp(socket, method, params, sessionId);
+  const thrown = [];
+  socket.addEventListener("message", ({ data }) => {
+    const message = JSON.parse(data);
+    if (message.sessionId === sessionId && message.method === "Runtime.exceptionThrown") {
+      thrown.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
+    }
+  });
   const run = async (code) => {
     const { result, exceptionDetails } = await call("Runtime.evaluate", { expression: code, returnByValue: true });
     assert.ok(!exceptionDetails, exceptionDetails?.exception?.description);
@@ -92,6 +110,7 @@ async function open({ width, height, mobile, fontSize = 16 }) {
     assert.fail(`never true: ${code}`);
   };
   await call("Page.enable");
+  await call("Runtime.enable");
   await call("Page.setFontSizes", { fontSizes: { standard: fontSize } });
   await call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
   await call("Page.navigate", { url });
@@ -99,7 +118,7 @@ async function open({ width, height, mobile, fontSize = 16 }) {
   const speak = async (lang) => {
     if (!(await run(`document.documentElement.lang.startsWith("${lang}")`))) await run('document.getElementById("lang").click()');
   };
-  return { run, until, speak, close: () => cdp("Target.closeTarget", { targetId }) };
+  return { run, until, speak, thrown, close: () => cdp(socket, "Target.closeTarget", { targetId }) };
 }
 
 /** What is wrong with the element, if anything: seen, and above what it warns about. */
@@ -171,4 +190,27 @@ test("text at 200 % on a 320 px screen needs no sideways scrolling", async () =>
     }
   }
   await page.close();
+});
+
+test("works with the browser's storage blocked", async () => {
+  // The "block all cookies" setting, which also blocks every kind of storage.
+  const browser = await launch({ profile: { default_content_setting_values: { cookies: 2 } } });
+  try {
+    const page = await open(screens.phone, browser);
+    const blocked = await page.run("(() => { try { localStorage.length; return false; } catch { return true; } })()");
+    assert.ok(blocked, "storage is not blocked: this test would prove nothing");
+    for (const example of ["demo", "series"]) {
+      await page.run(`document.getElementById("example-${example}").click()`);
+      await page.until('document.getElementById("key").textContent.length > 0 && !document.getElementById("status").textContent');
+      await page.run(`{
+        const map = document.getElementById("map"), box = map.getBoundingClientRect();
+        map.dispatchEvent(new MouseEvent("click", { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }));
+      }`);
+      await page.until('document.getElementById("reading").textContent.includes("mm")');
+    }
+    await sleep(500);
+    assert.deepEqual(page.thrown, []);
+  } finally {
+    await browser.stop();
+  }
 });

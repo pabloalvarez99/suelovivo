@@ -60,8 +60,8 @@ function plot(): void {
   const c = curve(days, series, floor, 300, 120);
   el("history-line").setAttribute("d", c.line);
   el("history-band").setAttribute("d", c.band);
-  el("history-top").textContent = `+${number(c.limit)} mm`;
-  el("history-bottom").textContent = `−${number(c.limit)} mm`;
+  el("history-top").textContent = TEXT[lang].nearer(number(c.limit));
+  el("history-bottom").textContent = TEXT[lang].farther(number(c.limit));
   el("history-end").textContent = TEXT[lang].day(number(days[days.length - 1]!));
 }
 
@@ -84,6 +84,8 @@ function paint(): void {
   el("view").hidden = !manifest?.layers.los;
   el("legend").dataset["mode"] = isSeries ? "mm" : mode;
   for (const e of ["demo", "series"] as const) el(`example-${e}`).setAttribute("aria-pressed", String(e === example));
+  // Rings are how a pair is drawn; the series has none to explain.
+  el("why").hidden = isSeries;
   plot();
   // With no map there is nothing to tap and no colours to explain.
   for (const id of ["reading", "legend", "legend-notes"]) el(id).hidden = failed !== undefined;
@@ -223,4 +225,7 @@ el("lang").addEventListener("click", () => {
 });
 
 openExample("demo");
-if (import.meta.env.PROD && "serviceWorker" in navigator) void navigator.serviceWorker.register("sw.js");
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  // Blocked storage refuses the worker: the page works, only not offline.
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
