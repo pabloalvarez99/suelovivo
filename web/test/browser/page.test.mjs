@@ -129,12 +129,13 @@ async function open({ width, height, mobile, fontSize = 16, cpu = 1 }, { socket 
   const { sessionId } = await cdp(socket, "Target.attachToTarget", { targetId, flatten: true });
   const call = (method, params) => cdp(socket, method, params, sessionId);
   const thrown = [];
-  socket.addEventListener("message", ({ data }) => {
+  const hear = ({ data }) => {
     const message = JSON.parse(data);
     if (message.sessionId === sessionId && message.method === "Runtime.exceptionThrown") {
       thrown.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
     }
-  });
+  };
+  socket.addEventListener("message", hear);
   const run = async (code) => {
     const { result, exceptionDetails } = await call("Runtime.evaluate", { expression: code, returnByValue: true });
     assert.ok(!exceptionDetails, exceptionDetails?.exception?.description);
@@ -158,11 +159,11 @@ async function open({ width, height, mobile, fontSize = 16, cpu = 1 }, { socket 
     if (!(await run(`document.documentElement.lang.startsWith("${lang}")`))) await run('document.getElementById("lang").click()');
   };
   const go = (path) => call("Page.navigate", { url: new URL(path, url).href });
-  return { run, until, speak, go, thrown, close: () => cdp(socket, "Target.closeTarget", { targetId }) };
+  return { call, run, until, speak, go, thrown, close: () => (socket.removeEventListener("message", hear), cdp(socket, "Target.closeTarget", { targetId })) };
 }
 
 /** What is wrong with the element, if anything: seen, and above what it warns about. */
-const problem = (selector) => `(() => {
+const problem = (selector, anywhere = false) => `(() => {
   const node = document.querySelector(${JSON.stringify(selector)});
   if (!node) return "is not on the page";
   if (!node.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return "is hidden";
@@ -185,7 +186,7 @@ const problem = (selector) => `(() => {
   for (let n = node; n && n !== document.body; n = n.parentElement) {
     if (getComputedStyle(n).overflow !== "visible" && (n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1)) return "is cut off";
   }
-  for (const what of ${JSON.stringify(guarded.warnsAbout)}) {
+  for (const what of ${JSON.stringify(anywhere ? [] : guarded.warnsAbout)}) {
     const target = document.querySelector(what);
     if (target?.checkVisibility() && box.bottom > target.getBoundingClientRect().top) return "sits below " + what;
   }
@@ -193,7 +194,7 @@ const problem = (selector) => `(() => {
 })()`;
 
 test("the list still covers every kind of protection", () => {
-  assert.deepEqual(guarded.texts.map((t) => t.kind).sort(), ["agency", "limits", "simulation", "unvalidated"]);
+  assert.deepEqual(guarded.texts.map((t) => t.kind).sort(), ["agency", "limits", "nearby", "simulation", "unvalidated", "whom-to-ask"]);
   for (const name of ["SENAPRED", "SERNAGEOMIN"]) assert.ok(guarded.links.some((l) => l.name === name), name);
 });
 
@@ -208,10 +209,10 @@ for (const [screen, size] of Object.entries(screens)) {
       for (const example of ["demo", "series"]) {
         await page.run(`document.getElementById("example-${example}").click()`);
         await page.until('document.getElementById("key").textContent.length > 0 && !document.getElementById("status").textContent');
-        for (const { selector, kind, ...text } of guarded.texts) {
+        for (const { selector, kind, anywhere, ...text } of guarded.texts) {
           const found = await page.run(`document.querySelector(${JSON.stringify(selector)})?.textContent.trim() ?? ""`);
           if (found !== text[lang]) wrong.push(`${example}: ${kind} reads "${found}"`);
-          const why = await page.run(problem(selector));
+          const why = await page.run(problem(selector, anywhere));
           if (why) wrong.push(`${example}: ${kind} ${why}`);
         }
         for (const { name, href } of guarded.links) {
@@ -318,6 +319,93 @@ test("on a slow phone and a slow network the map arrives in time, and opens offl
     net.server.close();
     await browser.stop();
   }
+});
+
+/** Every visible run of text whose contrast with what is behind it is under 4.5. */
+const faintText = `(() => {
+  const paint = (css) => css.match(/[\\d.]+/g).map(Number);
+  const light = (c) => [0, 1, 2].reduce((sum, i) => {
+    const v = c[i] / 255;
+    return sum + [0.2126, 0.7152, 0.0722][i] * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  }, 0);
+  const faint = [];
+  let seen = 0;
+  for (const node of document.body.querySelectorAll("*")) {
+    if (![...node.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())) continue;
+    if (!node.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    let behind = node;
+    while (behind && paint(getComputedStyle(behind).backgroundColor)[3] === 0) behind = behind.parentElement;
+    const [lo, hi] = [getComputedStyle(node).color, getComputedStyle(behind ?? document.documentElement).backgroundColor]
+      .map((css) => light(paint(css))).sort((a, b) => a - b);
+    seen++;
+    if ((hi + 0.05) / (lo + 0.05) < 4.5) faint.push(node.textContent.trim().slice(0, 40));
+  }
+  return { seen, faint };
+})()`;
+
+test("every text keeps its contrast, and every control has a name and is reached by Tab", async () => {
+  for (const scheme of ["light", "dark"]) {
+    for (const [name, path] of [["demo", ""], ["series", ""], ["how", "how.html?lang=es"]]) {
+      const where = `${name}, ${scheme}`;
+      const page = await open(screens.phone);
+      await page.call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
+      if (path) {
+        await page.go(path);
+        await page.until(`location.search === "?lang=es" && document.readyState === "complete"`);
+      } else {
+        if (name === "series") await page.run('document.getElementById("example-series").click()');
+        await page.until('document.getElementById("key").textContent.length > 0 && !document.getElementById("status").textContent');
+        // A reading, so that its text and the history controls are on screen.
+        await page.run(`{
+          const map = document.getElementById("map"), box = map.getBoundingClientRect();
+          map.dispatchEvent(new MouseEvent("click", { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }));
+        }`);
+        await page.until('document.getElementById("reading").textContent.includes("mm")');
+      }
+      const { seen, faint } = await page.run(faintText);
+      assert.ok(seen > 10, `${where}: only ${seen} texts looked at`);
+      assert.deepEqual(faint, [], where);
+
+      const { nodes } = await page.call("Accessibility.getFullAXTree");
+      const controls = nodes.filter((n) => !n.ignored && n.properties?.some((p) => p.name === "focusable" && p.value.value) && n.role.value !== "RootWebArea");
+      assert.ok(controls.length > 3, where);
+      assert.deepEqual(controls.filter((n) => !n.name?.value).map((n) => n.role.value), [], `${where}: controls with no name`);
+
+      const all = `[...document.querySelectorAll("a[href], button, input, summary, [tabindex]")].filter((n) => n.checkVisibility())`;
+      await page.run(`{ window.scrollTo(0, 0); document.activeElement?.blur(); window.reached = new Set(); window.unmarked = new Set(); }`);
+      const count = await page.run(`${all}.length`);
+      for (let i = 0; i < count + 2; i++) {
+        for (const type of ["keyDown", "keyUp"]) {
+          await page.call("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+        }
+        await page.run(`{
+          const n = document.activeElement;
+          if (n && n !== document.body) {
+            window.reached.add(n);
+            if (getComputedStyle(n).outlineStyle === "none") window.unmarked.add(n.id || n.textContent);
+          }
+        }`);
+      }
+      assert.deepEqual(await page.run(`${all}.filter((n) => !window.reached.has(n)).map((n) => n.id || n.textContent)`), [], `${where}: not reached by Tab`);
+      assert.deepEqual(await page.run("[...window.unmarked]"), [], `${where}: focus not shown`);
+      await page.close();
+    }
+  }
+});
+
+test("the map is read with the arrow keys alone", async () => {
+  const page = await open(screens.desktop);
+  await page.speak("es");
+  await page.run('document.getElementById("map").focus()');
+  const read = () => page.run('document.getElementById("reading").textContent');
+  const press = async (key, code) => {
+    for (const type of ["keyDown", "keyUp"]) await page.call("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code });
+  };
+  const before = await read();
+  await press("ArrowRight", 39);
+  await page.until(`document.getElementById("reading").textContent !== ${JSON.stringify(before)}`);
+  assert.match(await read(), /mm|no se sabe/);
+  await page.close();
 });
 
 test("works with the browser's storage blocked", async () => {
