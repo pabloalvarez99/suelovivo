@@ -20,6 +20,7 @@ export function refusal(m: Manifest): string | null {
   if (m.kind === "observed") {
     // PLAN: nothing observed is published without GPS validation and a geologist.
     if (m.validation !== "gps+geologist") return "observed scene without full validation";
+    if (!m.layers.los) return "observed scene without displacement and margin";
     if (m.dates.length !== 2 || !m.attribution.length) return "observed scene without dates or source";
   }
   for (const name of ["phase", "coherence", "height"] as const) {
