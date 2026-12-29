@@ -2,6 +2,7 @@
 
 use crate::coregister::rotate;
 use crate::fft::Fft;
+use crate::par;
 use crate::tops::Ramp;
 use std::f64::consts::PI;
 use suelovivo_types::{Complex32, Raster, Slc};
@@ -45,44 +46,55 @@ pub fn amplitude_shift(reference: &Slc, secondary: &Raster<Complex32>) -> Option
         big.square(&mut wide, false);
         wide
     };
-    let (mut lines, mut samples) = (Vec::new(), Vec::new());
+    let mut corners = Vec::new();
     for top in (0..=reference.samples.height.checked_sub(WINDOW)?).step_by(WINDOW) {
         for left in (0..=reference.samples.width.checked_sub(WINDOW)?).step_by(WINDOW) {
-            let a = window(&reference.samples, top, left);
-            let b = window(secondary, top, left);
-            let mut c: Vec<Complex32> = a
-                .iter()
-                .zip(&b)
-                .map(|(a, b)| Complex32::new(a.re * b.re + a.im * b.im, a.re * b.im - a.im * b.re))
-                .collect();
-            let energy = |z: &[Complex32]| z.iter().map(|v| v.re * v.re + v.im * v.im).sum::<f32>();
-            let norm = (energy(&a) * energy(&b)).sqrt() / (n * n) as f32;
-            big.square(&mut c, true);
-            let best = (0..c.len()).max_by(|&i, &j| c[i].re.total_cmp(&c[j].re))?;
-            if c[best].re.partial_cmp(&(0.2 * norm)) != Some(std::cmp::Ordering::Greater) {
-                continue;
-            }
-            let (y, x) = (best / n, best % n);
-            let at = |y: usize, x: usize| f64::from(c[(y % n) * n + x % n].re);
-            let peak = |low: f64, mid: f64, high: f64| {
-                let curve = low - 2.0 * mid + high;
-                if curve < 0.0 {
-                    0.5 * (low - high) / curve
-                } else {
-                    0.0
-                }
-            };
-            let signed = |v: usize| {
-                if v < n / 2 {
-                    v as f64
-                } else {
-                    v as f64 - n as f64
-                }
-            };
-            lines.push((signed(y) + peak(at(y + n - 1, x), at(y, x), at(y + 1, x))) / 2.0);
-            samples.push((signed(x) + peak(at(y, x + n - 1), at(y, x), at(y, x + 1))) / 2.0);
+            corners.push((top, left));
         }
     }
+    // The offset one window measures, if it has a clear peak.
+    let measure = |top: usize, left: usize| {
+        let a = window(&reference.samples, top, left);
+        let b = window(secondary, top, left);
+        let mut c: Vec<Complex32> = a
+            .iter()
+            .zip(&b)
+            .map(|(a, b)| Complex32::new(a.re * b.re + a.im * b.im, a.re * b.im - a.im * b.re))
+            .collect();
+        let energy = |z: &[Complex32]| z.iter().map(|v| v.re * v.re + v.im * v.im).sum::<f32>();
+        let norm = (energy(&a) * energy(&b)).sqrt() / (n * n) as f32;
+        big.square(&mut c, true);
+        let best = (0..c.len()).max_by(|&i, &j| c[i].re.total_cmp(&c[j].re))?;
+        if c[best].re.partial_cmp(&(0.2 * norm)) != Some(std::cmp::Ordering::Greater) {
+            return None;
+        }
+        let (y, x) = (best / n, best % n);
+        let at = |y: usize, x: usize| f64::from(c[(y % n) * n + x % n].re);
+        let peak = |low: f64, mid: f64, high: f64| {
+            let curve = low - 2.0 * mid + high;
+            if curve < 0.0 {
+                0.5 * (low - high) / curve
+            } else {
+                0.0
+            }
+        };
+        let signed = |v: usize| {
+            if v < n / 2 {
+                v as f64
+            } else {
+                v as f64 - n as f64
+            }
+        };
+        Some((
+            (signed(y) + peak(at(y + n - 1, x), at(y, x), at(y + 1, x))) / 2.0,
+            (signed(x) + peak(at(y, x + n - 1), at(y, x), at(y, x + 1))) / 2.0,
+        ))
+    };
+    let mut found = vec![None; corners.len()];
+    par::rows(&mut found, 1, |k, one| {
+        one[0] = measure(corners[k].0, corners[k].1);
+    });
+    let (lines, samples): (Vec<f64>, Vec<f64>) = found.into_iter().flatten().unzip();
     Some((median(lines)?, median(samples)?))
 }
 

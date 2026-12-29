@@ -9,6 +9,8 @@ publish.workspace = true
 [dependencies]
 libm = "0.2"
 suelovivo-types = { path = "../types" }
+terreno-cog = { path = "../terreno/crates/cog" }
+terreno-height = { path = "../terreno/crates/height" }
 
 [lints]
 workspace = true
