@@ -6,5 +6,9 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[dependencies]
+libm = "0.2"
+suelovivo-types = { path = "../types" }
+
 [lints]
 workspace = true
