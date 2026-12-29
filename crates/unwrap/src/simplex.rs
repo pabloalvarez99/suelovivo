@@ -210,6 +210,13 @@ mod tests {
     use super::{Edge, solve};
 
     #[test]
+    fn an_exhausted_budget_does_not_return_a_feasible_but_wrong_cut() {
+        let edges = [(0, 1), (0, 2), (1, 2)].map(|(from, to)| Edge { from, to, cost: 1 });
+        assert!(solve(&edges, &[0, 1, -1], 0).is_none());
+        assert_eq!(solve(&edges, &[0, 1, -1], 1), Some(vec![0, 0, 1]));
+    }
+
+    #[test]
     fn matches_exhaustive_integer_flows_with_multiple_charges() {
         let ends = [(0, 1), (0, 2), (1, 2), (1, 3), (2, 3)];
         let supply = [2, -1, 1, -2];
