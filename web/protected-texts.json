@@ -32,6 +32,13 @@
       "in": "#warnings"
     },
     {
+      "kind": "season",
+      "selector": "#season",
+      "es": "El margen del ritmo anual vale solo si el suelo no sube y baja con las estaciones; si lo hace, puede fallar casi siempre.",
+      "en": "The margin of the yearly rate only holds if the ground does not rise and fall with the seasons; if it does, it can fail almost always.",
+      "in": "#warnings"
+    },
+    {
       "kind": "sudden",
       "selector": "#sudden",
       "es": "Un hundimiento brusco entre dos pasadas puede verse como suelo quieto, mucho más chico de lo que fue, o hasta como si hubiera subido. Tener más fechas no lo arregla.",
