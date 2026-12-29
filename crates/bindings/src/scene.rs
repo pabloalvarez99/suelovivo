@@ -99,8 +99,16 @@ pub fn encode(layer: Layer, values: &[f32]) -> Vec<u8> {
     let scale = layer.scale();
     let mut out = Vec::with_capacity(values.len() * layer.dtype().bytes());
     for &v in values {
-        let q = (f64::from(v) / scale).round();
-        let missing = !v.is_finite();
+        // A margin is never rounded down, and a margin of zero is no data.
+        let margin = matches!(layer, Layer::Sigma | Layer::VelocityCi95);
+        let steps = f64::from(v) / scale;
+        let q = if margin {
+            // Less what `f32` adds to a value that is a whole number of steps.
+            (steps - 1e-4).ceil().max(1.0)
+        } else {
+            steps.round()
+        };
+        let missing = !v.is_finite() || (margin && v <= 0.0);
         match layer.dtype() {
             Dtype::I16 => {
                 let c = if missing {
@@ -425,11 +433,32 @@ mod tests {
     #[test]
     fn round_trip_stays_within_half_a_step() {
         for layer in Layer::ALL {
-            let values: Vec<f32> = (0..200).map(|i| i as f32 * 0.0049).collect();
+            let margin = matches!(layer, Layer::Sigma | Layer::VelocityCi95);
+            let values: Vec<f32> = (1..200).map(|i| i as f32 * 0.0049).collect();
             let bytes = encode(layer, &values);
             for (i, &v) in values.iter().enumerate() {
                 let got = decode(layer, &bytes, i).unwrap();
-                assert!((got - f64::from(v)).abs() <= layer.scale() * 0.5 + 1e-7);
+                let off = got - f64::from(v);
+                if margin {
+                    assert!(off > -1e-4 * layer.scale() && off <= layer.scale() + 1e-7);
+                } else {
+                    assert!(off.abs() <= layer.scale() * 0.5 + 1e-7);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_margin_is_never_rounded_down_and_never_written_as_zero() {
+        for layer in [Layer::Sigma, Layer::VelocityCi95] {
+            let bytes = encode(layer, &[0.0, -1.0, 0.001, 0.14, 0.3]);
+            assert_eq!(decode(layer, &bytes, 0), None);
+            assert_eq!(decode(layer, &bytes, 1), None);
+            for (i, want) in [(2, 0.1), (3, 0.2), (4, 0.3)] {
+                assert!(
+                    (decode(layer, &bytes, i).unwrap() - want).abs() < 1e-9,
+                    "{i}"
+                );
             }
         }
     }

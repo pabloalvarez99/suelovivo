@@ -78,7 +78,7 @@ pub fn remove_trend(
     };
     let pixels: Vec<usize> = (0..w * h)
         .filter(|&k| {
-            displacement.data[k].is_finite()
+            crate::measured(displacement.data[k]).is_finite()
                 && height.data[k].is_finite()
                 && weight.data[k] > 0.0
                 && weight.data[k].is_finite()
@@ -128,7 +128,7 @@ pub fn remove_trend(
     for (k, v) in displacement.data.iter_mut().enumerate() {
         let t = terms(k).0;
         let model: f64 = (0..n).map(|i| t[i] * solution[i]).sum();
-        *v -= model as f32;
+        *v = crate::kept(crate::measured(*v) - model as f32);
     }
     let mut rest = solution[1..].iter();
     let mut take = |on: bool| {
@@ -161,7 +161,7 @@ pub fn reference_to(stack: &mut [Raster<f32>], area: &Raster<bool>) -> bool {
             let inside = image.data.iter().zip(&area.data);
             median(
                 inside
-                    .filter(|(v, on)| **on && v.is_finite())
+                    .filter(|(v, on)| **on && crate::measured(**v).is_finite())
                     .map(|(v, _)| f64::from(*v))
                     .collect(),
             )
@@ -169,7 +169,10 @@ pub fn reference_to(stack: &mut [Raster<f32>], area: &Raster<bool>) -> bool {
         .collect();
     let Some(levels) = levels else { return false };
     for (image, level) in stack.iter_mut().zip(levels) {
-        image.data.iter_mut().for_each(|v| *v -= level as f32);
+        image
+            .data
+            .iter_mut()
+            .for_each(|v| *v = crate::kept(crate::measured(*v) - level as f32));
     }
     true
 }

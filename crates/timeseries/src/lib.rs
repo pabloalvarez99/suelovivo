@@ -29,6 +29,21 @@ pub const MIN_RATE_DAYS: f64 = 360.0;
 /// Variance of the rate with a yearly cycle fitted, over that without it,
 /// beyond which the dates cannot separate the two.
 const MAX_INFLATION: f64 = 1000.0;
+/// A margin of the rate no larger than this, m/year, is zero but for rounding.
+/// No measurement has none: it marks data that is not there.
+const MIN_MARGIN: f64 = 1e-9;
+
+/// `v`, or NaN if it is exactly zero. A difference between two passes is never
+/// exactly zero when measured, but a hole filled with zeros is.
+fn measured(v: f32) -> f32 {
+    if v == 0.0 { f32::NAN } else { v }
+}
+
+/// A measured value that subtracting a reference has brought to exactly zero,
+/// kept apart from a hole by the smallest step there is.
+fn kept(v: f32) -> f32 {
+    if v == 0.0 { f32::MIN_POSITIVE } else { v }
+}
 
 /// An interferogram between two acquisition dates, `second` minus `first`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,13 +141,16 @@ impl Network {
     }
 
     /// Solves one point. Observations with a non-finite value or a weight that
-    /// is not positive are ignored. `None` if nothing is tied to the first date.
+    /// is not positive are ignored, and so are observations of exactly zero:
+    /// that is how a hole filled with zeros looks. `None` if nothing is tied to
+    /// the first date.
     pub fn invert(&self, observations: &[f64], weights: &[f64]) -> Option<PixelSeries> {
         self.check();
         assert_eq!(observations.len(), self.pairs.len());
         assert_eq!(weights.len(), self.pairs.len());
         let usable: Vec<usize> = (0..self.pairs.len())
-            .filter(|&k| observations[k].is_finite() && weights[k] > 0.0 && weights[k].is_finite())
+            .filter(|&k| observations[k].is_finite() && observations[k] != 0.0)
+            .filter(|&k| weights[k] > 0.0 && weights[k].is_finite())
             .collect();
         let tied = self.tied(&usable);
         let mut column = vec![None; self.days.len()];
@@ -235,13 +253,22 @@ impl Network {
         } else {
             f64::NAN
         };
-        // No rate without its margin: it would read as a measurement.
-        let (velocity, velocity_ci95) = match fit {
-            Some(fit) if velocity_sigma.is_finite() => (
-                fit.slope,
-                velocity_sigma * student95((dates - TERMS).min(redundant)),
-            ),
-            _ => (f64::NAN, f64::NAN),
+        // No rate without its margin: it would read as a measurement. Nor from a
+        // series that never changes, or with a margin of zero: both are what
+        // missing data looks like.
+        let varies = displacement
+            .iter()
+            .any(|v| v.is_finite() && v.abs() > MIN_MARGIN);
+        let (velocity, velocity_sigma, velocity_ci95) = match fit {
+            Some(fit) if varies => {
+                let margin = velocity_sigma * student95((dates - TERMS).min(redundant.max(1)));
+                if fit.slope.is_finite() && margin.is_finite() && margin > MIN_MARGIN {
+                    (fit.slope, velocity_sigma, margin)
+                } else {
+                    (f64::NAN, f64::NAN, f64::NAN)
+                }
+            }
+            _ => (f64::NAN, f64::NAN, f64::NAN),
         };
         let misfit = (residuals.iter().map(|r| r * r).sum::<f64>() / used.len() as f64).sqrt();
         Some(PixelSeries {
@@ -487,6 +514,9 @@ pub fn closure_errors(network: &Network, unwrapped: &[Raster<f32>]) -> Closure {
 /// no rate if the last date is unresolved, because a rate fitted to the calm
 /// dates before the ground got too fast to unwrap would read as still.
 ///
+/// A wrapped phase of exactly zero is taken as no data: a filled hole, or the
+/// same image on both sides.
+///
 /// The limit on whole cycles in [`PixelSeries::velocity_ci95`] applies.
 ///
 /// # Panics
@@ -506,7 +536,12 @@ pub fn invert_wrapped(
         .iter()
         .zip(coherence)
         .map(|(phase, coherence)| {
-            let solved = suelovivo_unwrap::unwrap(phase, coherence);
+            let phase = Raster {
+                width: phase.width,
+                height: phase.height,
+                data: phase.data.iter().map(|&p| measured(p)).collect(),
+            };
+            let solved = suelovivo_unwrap::unwrap(&phase, coherence);
             anchor(&solved.phase, &solved.component, still)
         })
         .collect();
@@ -615,7 +650,7 @@ pub fn anchor(phase: &Raster<f32>, component: &Raster<u32>, still: &[bool]) -> R
             (0..still.len())
                 .map(|k| {
                     if component.data[k] == label {
-                        phase.data[k] - median
+                        kept(phase.data[k] - median)
                     } else {
                         f32::NAN
                     }
