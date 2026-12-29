@@ -229,6 +229,22 @@ for (const [screen, size] of Object.entries(screens)) {
   }
 }
 
+// A wide font for every text, as some readers have. Twice is harmless. The measure proves the font is
+// wide: without it the test would say nothing.
+async function widen(page) {
+  const alphabet = await page.run(`(() => {
+    const style = document.head.appendChild(document.createElement("style"));
+    style.textContent = '* { font-family: "DejaVu Sans", Verdana, monospace !important }';
+    const probe = document.body.appendChild(document.createElement("span"));
+    probe.style.cssText = "position:absolute;white-space:nowrap;font-size:100px";
+    probe.textContent = "abcdefghijklmnopqrstuvwxyz";
+    const width = probe.offsetWidth;
+    probe.remove();
+    return width;
+  })()`);
+  assert.ok(alphabet >= 1400, `no wide font here: the alphabet is ${alphabet} px at 100 px`);
+}
+
 // A phone's own font may be narrow enough to hide an overflow that another reader gets.
 for (const wideFont of [false, true]) test(`text at 200 % on a 320 px screen needs no sideways scrolling${wideFont ? ", with a wide font" : ""}`, async () => {
   const page = await open({ width: 320, height: 640, mobile: true, fontSize: 32 });
@@ -242,20 +258,7 @@ for (const wideFont of [false, true]) test(`text at 200 % on a 320 px screen nee
         map.dispatchEvent(new MouseEvent("click", { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }));
       }`);
       await page.until('document.getElementById("reading").textContent.includes("mm")');
-      if (wideFont) {
-        // Twice is harmless. The measure proves the font is wide: without it the test would say nothing.
-        const alphabet = await page.run(`(() => {
-          const style = document.head.appendChild(document.createElement("style"));
-          style.textContent = '* { font-family: "DejaVu Sans", Verdana, monospace !important }';
-          const probe = document.body.appendChild(document.createElement("span"));
-          probe.style.cssText = "position:absolute;white-space:nowrap;font-size:100px";
-          probe.textContent = "abcdefghijklmnopqrstuvwxyz";
-          const width = probe.offsetWidth;
-          probe.remove();
-          return width;
-        })()`);
-        assert.ok(alphabet >= 1400, `no wide font here: the alphabet is ${alphabet} px at 100 px`);
-      }
+      if (wideFont) await widen(page);
       const wide = await page.run(`[...document.querySelectorAll("body *")]
         .filter((n) => n.getBoundingClientRect().right > 320.5)
         .map((n) => n.tagName + (n.id ? "#" + n.id : "." + n.getAttribute("class")))`);
@@ -466,18 +469,23 @@ test("works with the browser's storage blocked", async () => {
   }
 });
 
-test("on a phone the purpose, the short warning and the whole map need no scrolling, and the rest is one tap away", async () => {
+// The reader's font decides how many lines the text above the map takes, so the wide one must fit too.
+for (const wideFont of [false, true]) test(`on a phone the purpose, the short warning and the whole map need no scrolling, and the rest is one tap away${wideFont ? ", with a wide font" : ""}`, async () => {
   const page = await open(screens.phone);
   for (const lang of ["es", "en"]) {
     await page.go(`?lang=${lang}`);
     await page.until(`document.readyState === "complete" && document.documentElement.lang.startsWith("${lang}") && document.querySelector("#map.born") !== null`);
+    if (wideFont) await widen(page);
     const box = (id) => page.run(`(({ top, bottom, height }) => ({ top: top + scrollY, bottom: bottom + scrollY, height }))(document.getElementById("${id}").getBoundingClientRect())`);
     const [purpose, short, map, reading, warnings] = [await box("purpose"), await box("short-text"), await box("map"), await box("reading"), await box("warnings")];
     const screen = await page.run("innerHeight");
-    assert.ok(map.bottom <= screen, `${lang}: the map ends ${map.bottom} px down a screen of ${screen}`);
+    console.log(`# ${lang}${wideFont ? ", wide font" : ""}: the map ends ${Math.round(map.bottom)} px down a screen of ${screen}`);
+    // Room to spare: another machine's fonts and line heights differ by a few pixels.
+    assert.ok(map.bottom <= screen - 16, `${lang}: the map ends ${map.bottom} px down a screen of ${screen}`);
     assert.ok(purpose.bottom <= short.top + 1 && short.bottom <= map.top, lang);
     assert.ok(warnings.top >= reading.bottom && warnings.top - reading.bottom < 40, `${lang}: the warnings start ${warnings.top - reading.bottom} px after the reading`);
-    assert.ok(await page.run('(() => { const s = document.getElementById("short-text"); return s.getClientRects().length <= 2; })()'), `${lang}: the short warning takes more than two lines`);
+    // A wide font may need a third line for the short warning; every word stays at its size.
+    assert.ok(wideFont || await page.run('(() => { const s = document.getElementById("short-text"); return s.getClientRects().length <= 2; })()'), `${lang}: the short warning takes more than two lines`);
     await page.run('document.querySelector("#short a").click()');
     await page.until('location.hash === "#warnings" && document.getElementById("warnings").getBoundingClientRect().top < innerHeight / 2');
     await page.run("scrollTo(0, 0)");
