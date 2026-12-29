@@ -8,6 +8,8 @@ use suelovivo_types::Raster;
 
 const MIN_COHERENCE: f32 = 0.50;
 const MIN_HALF_CYCLE_MARGIN: f64 = 0.15;
+const UNVISITED: i32 = i32::MIN;
+const UNRESOLVED: i32 = i32::MAX;
 
 /// Phase and component labels on the input grid.
 pub struct Unwrapped {
@@ -38,6 +40,10 @@ impl Grid {
             (y + 1 < self.height).then(|| k + self.width),
         ]
     }
+
+    fn core(self, k: usize) -> (usize, usize) {
+        ((k % self.width) / tile::CORE, (k / self.width) / tile::CORE)
+    }
 }
 
 fn cycle_delta(from: f32, to: f32) -> i32 {
@@ -48,8 +54,9 @@ fn cycle_delta(from: f32, to: f32) -> i32 {
 /// Unwraps phase on the radar grid. Non-finite phase, coherence below 0.50
 /// or outside [0, 1], singletons, and unresolved regions yield NaN with label zero.
 /// Gradients close to half a cycle, abrupt changes of slope, and the banks
-/// of minimum-cost-flow cuts are masked. Labels are assigned in row order,
-/// with the first pixel's wrapped value as the gauge.
+/// of minimum-cost-flow cuts are masked. Where paths disagree across tiles,
+/// only independently closed regions within tile cores receive labels.
+/// Each label uses its first pixel in row order as the gauge.
 /// A single wrapped pair cannot identify phase that was already aliased when
 /// sampled, even with perfect coherence.
 ///
@@ -144,42 +151,67 @@ fn integrate(grid: Grid, phase: &[f32], doubtful: &[bool]) -> (Vec<f32>, Vec<u32
     let n = phase.len();
     let mut value = vec![f32::NAN; n];
     let mut label = vec![0; n];
-    let mut cycles = vec![i32::MIN; n];
+    let mut cycles = vec![UNVISITED; n];
     let mut queue = Vec::new();
     let mut component = 0;
-    for k in 0..n {
-        if doubtful[k] || cycles[k] != i32::MIN {
-            continue;
+    let mut retry = false;
+    for pending in [UNVISITED, UNRESOLVED] {
+        if pending == UNRESOLVED && !retry {
+            break;
         }
-        cycles[k] = 0;
-        queue.clear();
-        queue.push(k as u32);
-        let mut head = 0;
-        let mut closed = true;
-        while head < queue.len() {
-            let i = queue[head] as usize;
-            head += 1;
-            for j in grid.neighbours(i).into_iter().flatten() {
-                if doubtful[j] {
-                    continue;
-                }
-                let next = cycles[i] + cycle_delta(phase[i], phase[j]);
-                if cycles[j] == i32::MIN {
-                    cycles[j] = next;
-                    queue.push(j as u32);
-                } else if cycles[j] != next {
-                    closed = false;
-                }
+        for k in 0..n {
+            if doubtful[k] || cycles[k] != pending {
+                continue;
             }
-        }
-        if closed && queue.len() > 1 {
-            component += 1;
-            for &i in &queue {
-                let i = i as usize;
-                value[i] = (f64::from(phase[i]) + f64::from(cycles[i]) * TAU) as f32;
-                label[i] = component;
+            let closed = trace(grid, phase, doubtful, k, pending, &mut cycles, &mut queue);
+            if closed && queue.len() > 1 {
+                component += 1;
+                for &i in &queue {
+                    let i = i as usize;
+                    value[i] = (f64::from(phase[i]) + f64::from(cycles[i]) * TAU) as f32;
+                    label[i] = component;
+                }
+            } else if !closed && pending == UNVISITED {
+                retry = true;
+                for &i in &queue {
+                    cycles[i as usize] = UNRESOLVED;
+                }
             }
         }
     }
     (value, label)
+}
+
+fn trace(
+    grid: Grid,
+    phase: &[f32],
+    doubtful: &[bool],
+    start: usize,
+    pending: i32,
+    cycles: &mut [i32],
+    queue: &mut Vec<u32>,
+) -> bool {
+    let isolate = (pending == UNRESOLVED).then(|| grid.core(start));
+    cycles[start] = 0;
+    queue.clear();
+    queue.push(start as u32);
+    let mut head = 0;
+    let mut closed = true;
+    while head < queue.len() {
+        let i = queue[head] as usize;
+        head += 1;
+        for j in grid.neighbours(i).into_iter().flatten() {
+            if doubtful[j] || isolate.is_some_and(|core| grid.core(j) != core) {
+                continue;
+            }
+            let next = cycles[i] + cycle_delta(phase[i], phase[j]);
+            if cycles[j] == pending {
+                cycles[j] = next;
+                queue.push(j as u32);
+            } else if cycles[j] != next {
+                closed = false;
+            }
+        }
+    }
+    closed
 }

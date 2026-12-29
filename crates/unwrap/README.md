@@ -22,7 +22,9 @@ Solve tiles with 48-pixel cores and 10-pixel halos. Mask both banks of each
 nonzero flow inside the core and the two-pixel overlap. If a tile exceeds its
 pivot budget, mask its reporting area. Integrate the surviving gradients across
 tiles using exact integer cycle counts. Discard a connected region if two paths
-to a pixel give different cycle counts.
+to a pixel give different cycle counts inside one core. If the disagreement
+appears after joining tiles, solve their connected regions independently.
+Those labels cannot transfer a reference across the seam.
 
 Mask coherence below 0.50. An edge is ambiguous if its wrapped gradient is
 within `0.15 + 1.3 * (1 - c)` radians of half a cycle in either direction.

@@ -147,3 +147,26 @@ fn a_winding_around_a_masked_hole_cannot_be_reported_as_one_resolved_loop() {
         }
     }
 }
+
+#[test]
+fn an_unresolved_winding_across_seams_leaves_independent_local_references() {
+    let (width, height) = (145, 121);
+    let phase = raster(width, height, |x, y| {
+        if (61..68).contains(&x) && (61..68).contains(&y) {
+            f32::NAN
+        } else {
+            (y as f64 - 64.17).atan2(x as f64 - 64.37) as f32
+        }
+    });
+    let coherence = raster(width, height, |_, _| 0.95);
+    let out = unwrap(&phase, &coherence);
+    let labels = &out.component.data;
+    assert_ne!(labels[0], 0, "the northwest core is internally consistent");
+    assert_ne!(
+        labels[144], 0,
+        "the northeast core is internally consistent"
+    );
+    assert_ne!(labels[0], labels[144], "the two gauges are independent");
+    let known = labels.iter().filter(|&&c| c != 0).count();
+    assert!(known > 16_000, "{known} values resolved");
+}
