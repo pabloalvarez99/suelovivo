@@ -19,5 +19,5 @@
   "determinism/wasm32": 1,
   "web": 19,
   "web-browser": 16,
-  "scripts-tests": 19
+  "scripts-tests": 22
 }

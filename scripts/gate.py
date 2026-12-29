@@ -17,6 +17,7 @@ exactly the ones gate.yml starts.
   gate.py vitest FILE                        the tests that passed in vitest's JSON output, noted as web
   gate.py unittest                           the Python tests of scripts/, noted as scripts-tests
   gate.py check                              the notes in $GATE_REPORT against gate-minimums.json
+  gate.py seen                               asks GitHub whether this commit already has a green gate
   gate.py jobs                               every job in $NEEDS (toJSON(needs)) succeeded
 
 Other scripts append "name<TAB>count" to $GATE_REPORT themselves. A part run in groups notes
@@ -30,6 +31,7 @@ import re
 import subprocess
 import sys
 import unittest
+import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MINIMUMS = ROOT / "gate-minimums.json"
@@ -37,6 +39,8 @@ EXCEPTIONS = ROOT / "gate-exceptions.json"
 FILES = ROOT / "gate-files.json"
 PARTS = ROOT / "gate-parts.txt"
 WORKFLOW = ROOT / ".github" / "workflows" / "gate.yml"
+# The GitHub App behind GitHub Actions: only its check runs count as a gate already passed.
+ACTIONS_APP = 15368
 # Test files of every repository: they must have run whether or not gate-files.json names them.
 ALWAYS = ("scripts/**/test_*.py", "crates/**/tests/**/*.rs")
 
@@ -240,11 +244,42 @@ def unit_tests(report):
     return 0
 
 
+def green_before(runs):
+    """Whether these check runs of one commit show a finished gate of GitHub Actions, all green."""
+    done = [r for r in runs if r.get("name") == "gate" and (r.get("app") or {}).get("id") == ACTIONS_APP
+            and r.get("status") == "completed"]
+    return bool(done) and all(r.get("conclusion") == "success" for r in done)
+
+
+def seen():
+    """Writes green=true to $GITHUB_OUTPUT only on a clear yes; when it cannot know, everything runs."""
+    green = False
+    try:
+        url = (f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}/commits/"
+               f"{os.environ['GITHUB_SHA']}/check-runs?check_name=gate&app_id={ACTIONS_APP}&filter=latest&per_page=100")
+        ask = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
+                                                   "Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}"})
+        with urllib.request.urlopen(ask, timeout=30) as answer:
+            found = json.load(answer)
+        green = found["total_count"] == len(found["check_runs"]) and green_before(found["check_runs"])
+        print("gate: this commit already has a green gate" if green else "gate: no green gate for this commit yet")
+    except Exception as error:  # whatever went wrong, the answer is "run everything"
+        print(f"::warning::gate: could not ask GitHub, so everything runs: {error}")
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+        out.write(f"green={'true' if green else 'false'}\n")
+    return 0
+
+
 def not_green(needs):
-    """The jobs that did not succeed; no job at all is not green either."""
+    """The jobs that did not succeed; no job at all is not green either. Two may be skipped: "seen",
+    which only main runs, and "ci" when "seen" said that this commit was already green."""
     if not needs:
         return ["no job to judge"]
-    return [f"job {name}: {job.get('result')}" for name, job in needs.items() if job.get("result") != "success"]
+    seen_job = needs.get("seen", {})
+    reused = seen_job.get("result") == "success" and seen_job.get("outputs", {}).get("green") == "true"
+    skippable = {"seen", "ci"} if reused else {"seen"}
+    return [f"job {name}: {job.get('result')}" for name, job in needs.items()
+            if job.get("result") != "success" and not (job.get("result") == "skipped" and name in skippable)]
 
 
 def jobs():
@@ -340,6 +375,8 @@ def check(report):
 def main(argv):
     if argv == ["jobs"]:
         return jobs()
+    if argv == ["seen"]:
+        return seen()
     commands = {"rust": (rust, lambda n: n in (0, 2)), "cargo": (cargo, lambda n: n >= 3),
                 "tap": (tap, lambda n: n == 2), "vitest": (vitest, lambda n: n == 1),
                 "unittest": (unit_tests, lambda n: n == 0),
