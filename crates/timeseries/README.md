@@ -79,6 +79,9 @@ Triplets catch a step only when pairs of different spans wrap it differently. A
 whole number of cycles leaves every wrapped phase as still ground does, so no
 processing of these phases can tell them apart. A collapse between two passes
 is measured alike by every pair that spans it, so triplets never see it.
+More dates do not help: with 3, 5, 8 or 20 dates (`-- 2 <dates>`), no triplet
+failed for a sudden step of 1 or 2 cycles, and 99.6 to 99.8 % of the two-cycle
+step still read as still.
 
 A narrow bowl that sinks between two passes, on simulated SAR
 (`cargo run --release -p suelovivo-timeseries --example unwrap_errors -- 20`).
