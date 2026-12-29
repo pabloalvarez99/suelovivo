@@ -19,6 +19,10 @@ const OUTLIER: f64 = 0.002;
 /// Residual that no noise explains, m: half a wavelength of C band is 28 mm.
 const REJECT: f64 = 0.010;
 const REWEIGHTINGS: usize = 20;
+/// What the disagreement between interferograms says about the rate, scaled up:
+/// it only sees the part of their noise that does not close around the network.
+/// Set on simulated histories 1 to 8 of `examples/detect.rs`.
+const PAIR_NOISE: f64 = 2.5;
 
 /// An interferogram between two acquisition dates, `second` minus `first`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,13 +50,21 @@ pub struct PixelSeries {
     /// Least-squares linear rate, m/year. NaN with fewer than three dates:
     /// two make a difference, not a trend.
     pub velocity: f64,
-    /// One standard error of the rate, m/year, from the scatter of the series
-    /// about the line. Atmosphere that is correlated in time, and errors in the
-    /// reference area, are not in it.
+    /// One standard error of the rate, m/year: the scatter of the series about
+    /// the line, plus the noise of the individual interferograms, which adds up
+    /// along the network and leaves little trace in that scatter. Atmosphere
+    /// that is correlated in time, and errors in the reference area, are not in
+    /// it. NaN if no interferogram is redundant, since that noise is then
+    /// unknown.
     pub velocity_sigma: f64,
     /// Half width of the 95 % interval of the rate, m/year: the standard error
-    /// times Student's t for `dates - 2` degrees of freedom. This is the figure
+    /// times Student's t for `dates - 2` degrees of freedom, or for the number
+    /// of redundant interferograms if that is smaller. This is the figure
     /// to show; with few dates it is far wider than two standard errors.
+    ///
+    /// NaN, and `velocity` with it, when the margin cannot be known: fewer than
+    /// three dates, no redundant interferogram, or a date that only rejected
+    /// interferograms tie to the rest.
     pub velocity_ci95: f64,
     /// RMS disagreement between the interferograms and the series, m.
     pub misfit: f64,
@@ -79,6 +91,26 @@ impl Network {
         );
     }
 
+    /// Which dates the given pairs connect to the first one.
+    fn tied(&self, pairs: &[usize]) -> Vec<bool> {
+        let mut tied = vec![false; self.days.len()];
+        if let Some(first) = tied.first_mut() {
+            *first = true;
+        }
+        loop {
+            let mut grew = false;
+            for &k in pairs {
+                let p = self.pairs[k];
+                if tied[p.first] != tied[p.second] {
+                    (tied[p.first], tied[p.second], grew) = (true, true, true);
+                }
+            }
+            if !grew {
+                return tied;
+            }
+        }
+    }
+
     /// Solves one point. Observations with a non-finite value or a weight that
     /// is not positive are ignored. `None` if nothing is tied to the first date.
     pub fn invert(&self, observations: &[f64], weights: &[f64]) -> Option<PixelSeries> {
@@ -88,21 +120,7 @@ impl Network {
         let usable: Vec<usize> = (0..self.pairs.len())
             .filter(|&k| observations[k].is_finite() && weights[k] > 0.0 && weights[k].is_finite())
             .collect();
-        // Dates connected to the first one.
-        let mut tied = vec![false; self.days.len()];
-        *tied.first_mut()? = true;
-        loop {
-            let mut grew = false;
-            for &k in &usable {
-                let p = self.pairs[k];
-                if tied[p.first] != tied[p.second] {
-                    (tied[p.first], tied[p.second], grew) = (true, true, true);
-                }
-            }
-            if !grew {
-                break;
-            }
-        }
+        let tied = self.tied(&usable);
         let mut column = vec![None; self.days.len()];
         let mut unknowns = 0;
         for date in 1..self.days.len() {
@@ -158,12 +176,58 @@ impl Network {
             })
             .collect();
         let dates = displacement.iter().filter(|v| v.is_finite()).count();
-        let (mut velocity, velocity_sigma) = rate(&self.days, &displacement);
-        let velocity_ci95 = if dates < 3 {
+        let (mut velocity, scatter) = rate(&self.days, &displacement);
+        // Noise of the interferograms themselves, from what the network cannot
+        // reconcile, carried through the inversion into the rate. Those taken
+        // for unwrapping errors are left out.
+        let kept: Vec<(usize, f64)> = used
+            .iter()
+            .zip(&residuals)
+            .filter(|(_, r)| r.abs() <= REJECT)
+            .map(|(&k, &r)| (k, r))
+            .collect();
+        let redundant = kept.len().saturating_sub(unknowns);
+        // A date held only by rejected pairs could be anywhere: its margin is
+        // unknown, and the normal equations below would be singular.
+        let connected: Vec<usize> = kept.iter().map(|&(k, _)| k).collect();
+        let held = self.tied(&connected) == tied;
+        let velocity_sigma = if dates < 3 || redundant == 0 || !held {
+            f64::NAN
+        } else {
+            let mut normal = vec![0.0; unknowns * unknowns];
+            let mut chi2 = 0.0;
+            for &(k, r) in &kept {
+                let p = self.pairs[k];
+                let ends = [(column[p.first], -1.0), (column[p.second], 1.0)];
+                for (i, a) in ends {
+                    let Some(i) = i else { continue };
+                    for (j, b) in ends {
+                        let Some(j) = j else { continue };
+                        normal[i * unknowns + j] += weights[k] * a * b;
+                    }
+                }
+                chi2 += weights[k] * r * r;
+            }
+            // How the rate depends on each date.
+            let years: Vec<f64> = (0..self.days.len())
+                .filter(|&d| displacement[d].is_finite())
+                .map(|d| self.days[d] / YEAR)
+                .collect();
+            let mean = years.iter().sum::<f64>() / years.len() as f64;
+            let sxx: f64 = years.iter().map(|t| (t - mean).powi(2)).sum();
+            // The first date has no unknown: it is zero by definition.
+            let slope: Vec<f64> = years[1..].iter().map(|t| (t - mean) / sxx).collect();
+            linear::solve_positive(normal, slope.clone()).map_or(f64::NAN, |z| {
+                let spread: f64 = slope.iter().zip(&z).map(|(a, b)| a * b).sum();
+                (scatter * scatter + PAIR_NOISE * chi2 / redundant as f64 * spread).sqrt()
+            })
+        };
+        let velocity_ci95 = if velocity_sigma.is_nan() {
+            // No rate without its margin: it would read as a measurement.
             velocity = f64::NAN;
             f64::NAN
         } else {
-            velocity_sigma * student95(dates - 2)
+            velocity_sigma * student95((dates - 2).min(redundant))
         };
         let misfit = (residuals.iter().map(|r| r * r).sum::<f64>() / used.len() as f64).sqrt();
         Some(PixelSeries {
@@ -233,6 +297,32 @@ pub struct Series {
     pub misfit: Raster<f32>,
 }
 
+/// `f` of every index, in order, spread over the cores. Each point is solved on
+/// its own, so the number of threads cannot change a result.
+fn parallel<T: Send>(range: std::ops::Range<usize>, f: &(impl Fn(usize) -> T + Sync)) -> Vec<T> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let each = range.len().div_ceil(threads).max(1);
+        std::thread::scope(|scope| {
+            let parts: Vec<_> = range
+                .clone()
+                .step_by(each)
+                .map(|from| {
+                    let to = (from + each).min(range.end);
+                    scope.spawn(move || (from..to).map(f).collect::<Vec<_>>())
+                })
+                .collect();
+            parts
+                .into_iter()
+                .flat_map(|p| p.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+                .collect()
+        })
+    }
+    #[cfg(target_arch = "wasm32")]
+    range.map(f).collect()
+}
+
 /// [`Network::invert`] over rasters: one of displacement and one of coherence
 /// per pair. NaN where a pixel cannot be solved.
 pub fn invert_stack(
@@ -263,23 +353,29 @@ pub fn invert_stack(
         dates: Raster::new(width, height),
         misfit: blank(),
     };
-    for k in 0..width * height {
+    let solve = |k: usize| {
         let values: Vec<f64> = observations.iter().map(|r| f64::from(r.data[k])).collect();
         let weights: Vec<f64> = coherence
             .iter()
             .map(|r| coherence_weight(f64::from(r.data[k])))
             .collect();
-        let Some(pixel) = network.invert(&values, &weights) else {
-            continue;
-        };
-        for (raster, v) in out.displacement.iter_mut().zip(&pixel.displacement) {
-            raster.data[k] = *v as f32;
+        network.invert(&values, &weights)
+    };
+    // A block at a time, so that the histories waiting to be copied stay small.
+    const BLOCK: usize = 1 << 14;
+    for start in (0..width * height).step_by(BLOCK) {
+        let block = parallel(start..(start + BLOCK).min(width * height), &solve);
+        for (k, pixel) in (start..).zip(block) {
+            let Some(pixel) = pixel else { continue };
+            for (raster, v) in out.displacement.iter_mut().zip(&pixel.displacement) {
+                raster.data[k] = *v as f32;
+            }
+            out.velocity.data[k] = pixel.velocity as f32;
+            out.velocity_sigma.data[k] = pixel.velocity_sigma as f32;
+            out.velocity_ci95.data[k] = pixel.velocity_ci95 as f32;
+            out.dates.data[k] = pixel.dates as u32;
+            out.misfit.data[k] = pixel.misfit as f32;
         }
-        out.velocity.data[k] = pixel.velocity as f32;
-        out.velocity_sigma.data[k] = pixel.velocity_sigma as f32;
-        out.velocity_ci95.data[k] = pixel.velocity_ci95 as f32;
-        out.dates.data[k] = pixel.dates as u32;
-        out.misfit.data[k] = pixel.misfit as f32;
     }
     out
 }

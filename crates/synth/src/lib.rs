@@ -10,6 +10,7 @@
 //! What this does not model: raw echoes and focusing, layover and shadow,
 //! backscatter that varies with slope, orbit errors and Earth rotation.
 
+pub mod copiapo;
 mod geometry;
 mod math;
 mod model;
@@ -62,6 +63,9 @@ pub struct Scene {
     /// Ellipsoidal height of the terrain away from hills, m.
     pub base_height: f64,
     pub hills: Vec<Hill>,
+    /// Real relief, ellipsoidal metres, instead of `base_height` and `hills`.
+    /// It has to cover [`Scene::footprint`].
+    pub terrain: Option<Dem>,
 
     pub bursts: usize,
     /// Size of each burst image.
@@ -116,6 +120,7 @@ impl Default for Scene {
                     height: 250.0,
                 },
             ],
+            terrain: None,
             bursts: 1,
             lines: 256,
             samples: 768,
@@ -233,9 +238,72 @@ impl Layout {
 }
 
 impl Scene {
+    fn centre_height(&self) -> f64 {
+        self.terrain.as_ref().map_or(self.base_height, |d| {
+            geometry::height(d, self.latitude, self.longitude)
+        })
+    }
+
+    /// `(north, west, south, east)` in degrees of the ground the images can
+    /// see, for terrain within `relief` metres of `base_height`. Load a model
+    /// of this area to set [`Scene::terrain`].
+    #[must_use]
+    pub fn footprint(&self, relief: f64) -> (f64, f64, f64, f64) {
+        let level = Scene {
+            terrain: None,
+            ..self.clone()
+        };
+        let l = level.layout();
+        let (mut north, mut west, mut south, mut east) =
+            level.corners(&l, &level.flat(), 2.0 * REACH as f64);
+        let margin = 0.01 + relief.abs() * 2.0 / 111_000.0;
+        (north, south) = (north + margin, south - margin);
+        (west, east) = (west - margin, east + margin);
+        (north, west, south, east)
+    }
+
+    /// Level ground at `base_height`, everywhere.
+    fn flat(&self) -> Dem {
+        Dem {
+            north: 90.0,
+            west: -180.0,
+            lat_step: 180.0,
+            lon_step: 360.0,
+            height: Raster {
+                width: 2,
+                height: 2,
+                data: vec![self.base_height as f32; 4],
+            },
+        }
+    }
+
+    /// `(north, west, south, east)` of the image corners, `extra` pixels out.
+    fn corners(&self, l: &Layout, dem: &Dem, extra: f64) -> (f64, f64, f64, f64) {
+        let first = self.burst(l, 0);
+        let last = self.burst(l, self.bursts - 1);
+        let times = [
+            first.first_line_time - extra * LINE_INTERVAL,
+            last.first_line_time + (self.lines as f64 + extra) * LINE_INTERVAL,
+        ];
+        let ranges = [
+            first.near_range - extra * l.spacing,
+            first.near_range + (self.samples as f64 + extra) * l.spacing,
+        ];
+        let (mut south, mut north, mut west, mut east) = (90.0f64, -90.0f64, 180.0f64, -180.0f64);
+        for t in times {
+            for r in ranges {
+                let (p, _) = l.orbit.ground(t, r, dem, l.look_angle);
+                let (lat, lon, _) = math::to_geodetic(p);
+                (south, north) = (south.min(lat), north.max(lat));
+                (west, east) = (west.min(lon), east.max(lon));
+            }
+        }
+        (north, west, south, east)
+    }
+
     fn layout(&self) -> Layout {
         let [east, north, _] = math::enu(self.latitude, self.longitude);
-        let target = math::to_ecef(self.latitude, self.longitude, self.base_height);
+        let target = math::to_ecef(self.latitude, self.longitude, self.centre_height());
         let earth = norm(target);
         let radial = unit(target);
         let heading = self.heading.to_radians();
@@ -329,36 +397,17 @@ impl Scene {
 
     fn terrain(&self, l: &Layout) -> Dem {
         const STEP: f64 = 1.0 / 3600.0;
-        let flat = Dem {
-            north: 90.0,
-            west: -180.0,
-            lat_step: 180.0,
-            lon_step: 360.0,
-            height: Raster {
-                width: 2,
-                height: 2,
-                data: vec![self.base_height as f32; 4],
-            },
-        };
-        let first = self.burst(l, 0);
-        let last = self.burst(l, self.bursts - 1);
-        let times = [
-            first.first_line_time,
-            last.first_line_time + self.lines as f64 * LINE_INTERVAL,
-        ];
-        let ranges = [
-            first.near_range,
-            first.near_range + self.samples as f64 * l.spacing,
-        ];
-        let (mut south, mut north, mut west, mut east) = (90.0f64, -90.0f64, 180.0f64, -180.0f64);
-        for t in times {
-            for r in ranges {
-                let (p, _) = l.orbit.ground(t, r, &flat, l.look_angle);
-                let (lat, lon, _) = math::to_geodetic(p);
-                (south, north) = (south.min(lat), north.max(lat));
-                (west, east) = (west.min(lon), east.max(lon));
-            }
+        if let Some(dem) = &self.terrain {
+            let (north, west, south, east) = self.corners(l, dem, 2.0 * REACH as f64);
+            let bottom = dem.north - (dem.height.height - 1) as f64 * dem.lat_step;
+            let right = dem.west + (dem.height.width - 1) as f64 * dem.lon_step;
+            assert!(
+                north <= dem.north && south >= bottom && west >= dem.west && east <= right,
+                "the terrain does not cover the scene: {north} {west} {south} {east}"
+            );
+            return dem.clone();
         }
+        let (mut north, mut west, mut south, mut east) = self.corners(l, &self.flat(), 0.0);
         // Margin for hills, which move points in range, and for the baseline.
         let tallest: f64 = self.hills.iter().map(|h| h.height.abs()).sum();
         let margin = 0.01 + tallest * 2.0 / 111_000.0;

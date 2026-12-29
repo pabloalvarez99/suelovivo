@@ -46,7 +46,7 @@ function readingText(r: Reading): string {
 /** The rate of a series, whose margin is already a 95 % interval. */
 function rateText(r: Reading): string {
   const t = TEXT[lang];
-  if (!Number.isFinite(r.velocity) || !Number.isFinite(r.ci95)) return t.noValue;
+  if (!Number.isFinite(r.velocity) || !Number.isFinite(r.ci95)) return t.noRate;
   const margin = number(Math.ceil(r.ci95));
   if (Math.abs(r.velocity) < r.ci95) return t.stillRate(margin);
   return (r.velocity > 0 ? t.towardRate : t.awayRate)(number(Math.abs(r.velocity)), margin);

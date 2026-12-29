@@ -112,6 +112,39 @@ fn the_interval_covers_the_truth_95_times_in_100_with_few_dates() {
 }
 
 #[test]
+fn noise_of_each_interferogram_is_in_the_interval() {
+    // Each date tied to the two before it, and noise of its own in every pair:
+    // it adds up along the chain like a random walk, which the scatter about
+    // the line alone does not reveal.
+    let mut net = network(40);
+    net.pairs.retain(|p| p.second - p.first <= 2);
+    let mut gauss = gaussian(3);
+    let runs = 400;
+    let mut inside = 0;
+    for _ in 0..runs {
+        let obs: Vec<f64> = net
+            .pairs
+            .iter()
+            .map(|p| 0.01 * (net.days[p.second] - net.days[p.first]) / YEAR + 0.0005 * gauss())
+            .collect();
+        let got = net.invert(&obs, &vec![1.0; obs.len()]).unwrap();
+        inside += usize::from((got.velocity - 0.01).abs() <= got.velocity_ci95);
+    }
+    let share = inside as f64 / f64::from(runs);
+    assert!(share >= 0.93, "{share}");
+}
+
+#[test]
+fn a_chain_with_no_redundancy_states_no_margin() {
+    let mut net = network(10);
+    net.pairs.retain(|p| p.second - p.first == 1);
+    let got = net
+        .invert(&observations(&net), &vec![1.0; net.pairs.len()])
+        .unwrap();
+    assert!(got.velocity.is_nan() && got.velocity_ci95.is_nan());
+}
+
+#[test]
 fn two_dates_give_no_rate() {
     let net = network(2);
     let got = net.invert(&[0.004], &[1.0]).unwrap();
@@ -170,4 +203,31 @@ fn separates_vertical_from_east() {
     assert!((got.east - east).abs() < 1e-12 && (got.up - up).abs() < 1e-12);
     assert!(got.east_sigma > 0.001 && got.up_sigma < 0.001);
     assert!(decompose(look(asc), look(asc)).is_none());
+}
+
+#[test]
+fn no_margin_is_absurd_when_pairs_are_rejected() {
+    // Noise large enough that some dates are left held only by rejected pairs.
+    // The normal equations are then singular, which rounding can hide.
+    let mut net = network(8);
+    net.pairs.retain(|p| p.second - p.first <= 2);
+    let mut noise = gaussian(5);
+    for trial in 0..20_000 {
+        let dates: Vec<f64> = (0..8).map(|_| 0.004 * noise()).collect();
+        let observations: Vec<f64> = net
+            .pairs
+            .iter()
+            .map(|p| dates[p.second] - dates[p.first] + 0.006 * noise())
+            .collect();
+        let weights: Vec<f64> = net.pairs.iter().map(|_| 0.1 + noise().abs()).collect();
+        let Some(got) = net.invert(&observations, &weights) else {
+            continue;
+        };
+        // Centimetres of noise over 84 days cannot make metres per year.
+        assert!(
+            got.velocity_ci95.is_nan() || got.velocity_ci95 < 100.0,
+            "trial {trial}: margin {} m/year",
+            got.velocity_ci95
+        );
+    }
 }

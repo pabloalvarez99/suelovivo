@@ -134,3 +134,34 @@ fn finds_a_timing_error_between_bursts() {
         .lines;
     assert!(left.abs() < 0.004, "{left}");
 }
+
+/// Synth puts both passes on one clock; real ones are days apart.
+#[test]
+fn passes_days_apart_give_the_same_geometry() {
+    let pair = Scene {
+        lines: 128,
+        samples: 256,
+        ..Scene::default()
+    }
+    .generate();
+    let (reference, secondary) = (&pair.reference[0], &pair.secondary[0]);
+    const LATER: f64 = 24.0 * 86_400.0;
+    let mut later = secondary.clone();
+    later.geometry.first_line_time += LATER;
+    for state in &mut later.geometry.orbit {
+        state.time += LATER;
+    }
+    if let Some(tops) = &mut later.tops {
+        tops.mid_time += LATER;
+    }
+    let same = GeometryMap::new(reference, secondary, &pair.dem, 4, 8);
+    let days = GeometryMap::new(reference, &later, &pair.dem, 4, 8);
+    for line in [0.0, 63.0, 127.0] {
+        for sample in [0.0, 128.0, 255.0] {
+            let (a, b) = (same.at(line, sample), days.at(line, sample));
+            assert!(b.line_offset.is_finite(), "no geometry at {line},{sample}");
+            assert!((a.line_offset - b.line_offset).abs() < 1e-3);
+            assert!((a.sample_offset - b.sample_offset).abs() < 1e-3);
+        }
+    }
+}

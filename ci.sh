@@ -5,6 +5,8 @@ cd "$(dirname "$0")"
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
+# The series from images is too slow without optimisation.
+cargo test --locked --release -q -p suelovivo-timeseries --test chain
 cargo build --locked --workspace --lib --target wasm32-unknown-unknown
 scripts/determinism.sh
 if [ -f web/package.json ]; then

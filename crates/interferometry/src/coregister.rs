@@ -65,7 +65,10 @@ impl GeometryMap {
                 else {
                     continue;
                 };
-                let Some((t2, r2)) = geo_to_radar(&sg.orbit, to_ecef(ground), time) else {
+                // The passes of a real pair are days apart: the search starts
+                // at the same place of the secondary image, on its own clock.
+                let guess = sg.first_line_time + (time - rg.first_line_time);
+                let Some((t2, r2)) = geo_to_radar(&sg.orbit, to_ecef(ground), guess) else {
                     continue;
                 };
                 let (line2, sample2) = radar_to_pixel(sg, t2, r2);
