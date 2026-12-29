@@ -69,3 +69,10 @@ Illapel, Valparaíso and Copiapó (`cargo run -p suelovivo-sar --example dem`):
 DEM minus GPS between -11.0 and +0.3 m. Antennas stand above the ground on
 rock or structures, and the DEM is a 30 m average, so this checks the datum and
 the georeferencing, not the DEM accuracy.
+
+## GPS steps and velocities
+
+- `https://geodesy.unr.edu/NGLStationPages/steps.txt` (known jumps) and
+  `https://geodesy.unr.edu/velocities/midas.IGS.txt` (NGL's MIDAS velocities),
+  same provider and terms as the daily positions. Downloaded 2026-12-28, not
+  stored here. Cite Blewitt et al. 2016, doi:10.1002/2015JB012552.
