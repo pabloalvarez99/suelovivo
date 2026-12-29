@@ -99,12 +99,12 @@ test("a legend whose margin is zero says there is no measurement and explains no
   for (const lang of ["es", "en"]) {
     const t = TEXT[lang];
     for (const margin of [0, -1]) {
-      for (const [painted, isSeries, text] of [[true, true, t.noRateKey], [true, false, t.noKey], [false, false, t.noKey]]) {
+      for (const [painted, isSeries, text] of [[true, true, `${t.noRateKey} ${t.onlySim}`], [true, false, t.noKey], [false, false, t.noKey]]) {
         assert.deepEqual(legend(lang, manifest, painted, isSeries, 40, margin), { text, bar: false, faint: false });
       }
     }
-    assert.equal(legend(lang, manifest, true, true, 40, Number.NaN).text, t.noRateKey);
-    assert.equal(legend(lang, manifest, true, true, 0, 6).text, t.noneStands);
+    assert.equal(legend(lang, manifest, true, true, 40, Number.NaN).text, `${t.noRateKey} ${t.onlySim}`);
+    assert.equal(legend(lang, manifest, true, true, 0, 6).text, `${t.noneStands} ${t.onlySim}`);
     assert.equal(legend(lang, manifest, true, true, 40, 6).text, t.rateKey("40", "6"));
   }
 });

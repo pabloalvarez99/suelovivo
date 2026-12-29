@@ -99,14 +99,19 @@ impl Grid {
         }
     }
 
+    /// Where the margin of what is drawn is, and what multiplies it: a rate
+    /// comes with its interval, a displacement with one sigma.
+    fn margin_layer(&self) -> (Layer, f64) {
+        match self.measure() {
+            Layer::Velocity => (Layer::VelocityCi95, 1.0),
+            _ => (Layer::Sigma, 2.0),
+        }
+    }
+
     /// The value at a point and its 95 % margin. None without a margin above
     /// zero: a figure that nothing bounds is missing data, not still ground.
     fn measured(&self, x: usize, y: usize) -> Option<(f64, f64)> {
-        // A rate comes with its interval; a displacement with one sigma.
-        let (layer, factor) = match self.measure() {
-            Layer::Velocity => (Layer::VelocityCi95, 1.0),
-            _ => (Layer::Sigma, 2.0),
-        };
+        let (layer, factor) = self.margin_layer();
         let margin = self.value(layer, x, y).filter(|&m| m > 0.0)?;
         Some((self.value(self.measure(), x, y)?, factor * margin))
     }
@@ -128,15 +133,15 @@ impl Grid {
     }
 
     /// Widest 95 % margin among coherent pixels of what is drawn, mm (mm per
-    /// year for a series): no value on the map is less certain than this. NaN
-    /// if the scene carries no margin.
+    /// year for a series): no value on the map is less certain than this. Zero
+    /// if the scene carries margins and none is above zero; NaN if it carries
+    /// no margin at all.
     pub fn margin_mm(&self) -> f64 {
-        // A rate comes with its interval; a displacement with one sigma.
-        let (layer, factor) = match self.measure() {
-            Layer::Velocity => (Layer::VelocityCi95, 1.0),
-            _ => (Layer::Sigma, 2.0),
-        };
-        let mut max = f64::NAN;
+        let (layer, factor) = self.margin_layer();
+        if self.layers[layer as usize].is_empty() {
+            return f64::NAN;
+        }
+        let mut max = 0.0_f64;
         for y in 0..self.height {
             for x in 0..self.width {
                 if self.trusted(x, y)
@@ -147,6 +152,13 @@ impl Grid {
             }
         }
         max
+    }
+
+    /// Whether a point may be drawn in rings: the scene has no margins at all,
+    /// or this point has one above zero.
+    fn bounded(&self, x: usize, y: usize) -> bool {
+        let (layer, _) = self.margin_layer();
+        self.layers[layer as usize].is_empty() || self.value(layer, x, y).is_some_and(|m| m > 0.0)
     }
 
     fn trusted(&self, x: usize, y: usize) -> bool {
@@ -165,6 +177,7 @@ impl Grid {
                     // Phase falls as ground approaches, hence the minus sign.
                     Mode::Rings => self
                         .value(Layer::Phase, x, y)
+                        .filter(|_| self.bounded(x, y))
                         .map(|p| cyclic(-p / std::f64::consts::PI)),
                     Mode::Millimetres => self
                         .measured(x, y)
@@ -255,7 +268,7 @@ mod tests {
             assert!(px[0] == px[1] && px[1] == px[2]);
         }
         assert_eq!(g.range_mm(), 0.0);
-        assert!(g.margin_mm().is_nan());
+        assert_eq!(g.margin_mm(), 0.0);
     }
 
     #[test]
@@ -311,6 +324,27 @@ mod tests {
             assert!(coloured(&draw(v, 4.9)), "{v} is not coloured");
         }
         assert!(!coloured(&unmeasured));
+    }
+
+    #[test]
+    fn rings_are_not_drawn_without_a_margin_above_zero() {
+        let mut g = flat(0.9);
+        g.layers[Layer::Phase as usize] = encode(Layer::Phase, &[1.0; 3]);
+        let coloured = |g: &Grid| {
+            g.render(Mode::Rings)
+                .chunks(4)
+                .any(|p| p[0] != p[1] || p[1] != p[2])
+        };
+        assert!(coloured(&g));
+        for sigma in [0.0, f32::NAN] {
+            g.layers[Layer::Sigma as usize] = encode(Layer::Sigma, &[sigma; 3]);
+            assert!(!coloured(&g), "rings drawn with a margin of {sigma}");
+            assert_eq!(g.margin_mm(), 0.0);
+        }
+        // A scene that never had margins still shows its interferogram.
+        g.layers[Layer::Sigma as usize] = Vec::new();
+        assert!(coloured(&g));
+        assert!(g.margin_mm().is_nan());
     }
 
     #[test]
