@@ -61,6 +61,10 @@ pub struct PixelSeries {
     /// times Student's t for `dates - 2` degrees of freedom, or for the number
     /// of redundant interferograms if that is smaller. This is the figure
     /// to show; with few dates it is far wider than two standard errors.
+    ///
+    /// NaN, and `velocity` with it, when the margin cannot be known: fewer than
+    /// three dates, no redundant interferogram, or a date that only rejected
+    /// interferograms tie to the rest.
     pub velocity_ci95: f64,
     /// RMS disagreement between the interferograms and the series, m.
     pub misfit: f64,
@@ -87,6 +91,26 @@ impl Network {
         );
     }
 
+    /// Which dates the given pairs connect to the first one.
+    fn tied(&self, pairs: &[usize]) -> Vec<bool> {
+        let mut tied = vec![false; self.days.len()];
+        if let Some(first) = tied.first_mut() {
+            *first = true;
+        }
+        loop {
+            let mut grew = false;
+            for &k in pairs {
+                let p = self.pairs[k];
+                if tied[p.first] != tied[p.second] {
+                    (tied[p.first], tied[p.second], grew) = (true, true, true);
+                }
+            }
+            if !grew {
+                return tied;
+            }
+        }
+    }
+
     /// Solves one point. Observations with a non-finite value or a weight that
     /// is not positive are ignored. `None` if nothing is tied to the first date.
     pub fn invert(&self, observations: &[f64], weights: &[f64]) -> Option<PixelSeries> {
@@ -96,21 +120,7 @@ impl Network {
         let usable: Vec<usize> = (0..self.pairs.len())
             .filter(|&k| observations[k].is_finite() && weights[k] > 0.0 && weights[k].is_finite())
             .collect();
-        // Dates connected to the first one.
-        let mut tied = vec![false; self.days.len()];
-        *tied.first_mut()? = true;
-        loop {
-            let mut grew = false;
-            for &k in &usable {
-                let p = self.pairs[k];
-                if tied[p.first] != tied[p.second] {
-                    (tied[p.first], tied[p.second], grew) = (true, true, true);
-                }
-            }
-            if !grew {
-                break;
-            }
-        }
+        let tied = self.tied(&usable);
         let mut column = vec![None; self.days.len()];
         let mut unknowns = 0;
         for date in 1..self.days.len() {
@@ -177,7 +187,11 @@ impl Network {
             .map(|(&k, &r)| (k, r))
             .collect();
         let redundant = kept.len().saturating_sub(unknowns);
-        let velocity_sigma = if dates < 3 || redundant == 0 {
+        // A date held only by rejected pairs could be anywhere: its margin is
+        // unknown, and the normal equations below would be singular.
+        let connected: Vec<usize> = kept.iter().map(|&(k, _)| k).collect();
+        let held = self.tied(&connected) == tied;
+        let velocity_sigma = if dates < 3 || redundant == 0 || !held {
             f64::NAN
         } else {
             let mut normal = vec![0.0; unknowns * unknowns];
@@ -208,10 +222,9 @@ impl Network {
                 (scatter * scatter + PAIR_NOISE * chi2 / redundant as f64 * spread).sqrt()
             })
         };
-        let velocity_ci95 = if dates < 3 {
+        let velocity_ci95 = if velocity_sigma.is_nan() {
+            // No rate without its margin: it would read as a measurement.
             velocity = f64::NAN;
-            f64::NAN
-        } else if velocity_sigma.is_nan() {
             f64::NAN
         } else {
             velocity_sigma * student95((dates - 2).min(redundant))

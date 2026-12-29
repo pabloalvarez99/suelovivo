@@ -36,6 +36,9 @@ scaled by 2.5 (set on seeds 1 to 8 of `examples/detect.rs`); nothing the
 simulator injects is given to it. A network with no redundant interferogram
 states no margin.
 
+A point where the margin cannot be known (no redundant interferogram, or a date
+that only rejected ones tie to the rest) gets no rate either.
+
 On 12 seeds that were not used to set it (9 to 20, `-- 12` with `FIRST=9`), a
 pass every 12 days, atmosphere 3 mm rms per pass:
 

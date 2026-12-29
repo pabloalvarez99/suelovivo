@@ -44,7 +44,7 @@ struct Tally {
     covered: (usize, usize),
     false_alarms: (usize, usize),
     half_widths: Vec<f64>,
-    /// Points with a rate but no margin, left out of every figure above.
+    /// Points with a history but no margin, so no rate: left out of every figure.
     no_margin: (usize, usize),
     error2: f64,
 }
@@ -253,7 +253,7 @@ fn run(seed: u64, atmosphere: f64, steps: &[usize], days: &[f64], tallies: &mut 
                 let got = f64::from(series.velocity.data[k]);
                 let ci = f64::from(series.velocity_ci95.data[k]);
                 let want = f64::from(rate.data[k]);
-                if !got.is_finite() {
+                if series.dates.data[k] < 3 {
                     continue;
                 }
                 add(&mut tally.no_margin, !ci.is_finite());
