@@ -1,0 +1,35 @@
+{
+  "comment": "Texts that protect people. test/browser fails if one is missing in either language, cannot be seen on a phone or a desktop, or sits below what it warns about. Change this file only on purpose.",
+  "warnsAbout": ["#map", "#reading"],
+  "texts": [
+    {
+      "kind": "simulation",
+      "selector": "#synthetic",
+      "es": "Esto es una simulación hecha por un programa. No es ningún lugar real y no dice nada sobre tu casa ni tu barrio.",
+      "en": "This is a simulation made by a program. It is not a real place and says nothing about your home or neighbourhood."
+    },
+    {
+      "kind": "limits",
+      "selector": "#limits",
+      "es": "No predice derrumbes ni dice si tu casa es segura: que aquí no se vea movimiento no significa estar a salvo.",
+      "en": "It does not predict collapses or say whether your home is safe: seeing no movement here does not mean you are safe."
+    },
+    {
+      "kind": "unvalidated",
+      "selector": "#unvalidated",
+      "es": "Método sin validar: todavía no se ha comparado con GPS ni lo ha revisado un geólogo.",
+      "en": "Method not validated: it has not yet been checked against GPS or reviewed by a geologist."
+    },
+    {
+      "kind": "agency",
+      "selector": "#official-text",
+      "es": "Ante una emergencia o una grieta nueva, no uses esta página: sigue a la autoridad.",
+      "en": "In an emergency, or if a new crack appears, do not rely on this page: follow the authorities."
+    }
+  ],
+  "links": [
+    { "name": "SENAPRED", "href": "https://senapred.cl" },
+    { "name": "SERNAGEOMIN", "href": "https://www.sernageomin.cl" },
+    { "name": "Centro Sismológico Nacional", "href": "https://www.sismologia.cl" }
+  ]
+}

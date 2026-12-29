@@ -1,3 +1,4 @@
+import { curve } from "./curve";
 import "./style.css";
 import type { Lang, Manifest, Mode, Reading, Request, Response } from "./scene";
 import { TEXT } from "./text";
@@ -7,14 +8,18 @@ const MIN_COHERENCE = 0.3;
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = el<HTMLCanvasElement>("map");
+const relief = el<HTMLCanvasElement>("relief");
 const marker = el("marker");
 const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
 const post = (request: Request) => worker.postMessage(request);
 
 let lang: Lang = navigator.language.startsWith("es") ? "es" : "en";
 let mode: Mode = "rings";
+/** Which example is open: two dates, or a year of them. */
+let example: "demo" | "series" = "demo";
 let manifest: Manifest | undefined;
 let rangeMm = 0;
+let marginMm = Number.NaN;
 let point: { x: number; y: number } | undefined;
 let reading: Reading | undefined;
 let failed: "failed" | "refused" | undefined;
@@ -29,11 +34,35 @@ function readingText(r: Reading): string {
   const t = TEXT[lang];
   if (!Number.isFinite(r.height)) return t.outside;
   if (!(r.coherence >= MIN_COHERENCE)) return t.noise;
+  if (manifest?.version === 2) return rateText(r);
   if (manifest && !manifest.layers.los) return t.ringsOnly(ringMm());
   if (!Number.isFinite(r.los) || !Number.isFinite(r.sigma)) return t.noValue;
   const margin = number(Math.ceil(2 * r.sigma));
   if (Math.abs(r.los) < 2 * r.sigma) return t.still(margin);
   return (r.los > 0 ? t.toward : t.away)(number(Math.abs(r.los)), margin);
+}
+
+/** The rate of a series, whose margin is already a 95 % interval. */
+function rateText(r: Reading): string {
+  const t = TEXT[lang];
+  if (!Number.isFinite(r.velocity) || !Number.isFinite(r.ci95)) return t.noValue;
+  const margin = number(Math.ceil(r.ci95));
+  if (Math.abs(r.velocity) < r.ci95) return t.stillRate(margin);
+  return (r.velocity > 0 ? t.towardRate : t.awayRate)(number(Math.abs(r.velocity)), margin);
+}
+
+function plot(): void {
+  const { days, sigma_date: floor } = manifest ?? {};
+  const series = reading?.series;
+  const show = series?.some(Number.isFinite) && reading!.coherence >= MIN_COHERENCE && !failed;
+  el("history").hidden = !show;
+  if (!show || !series || !days || !floor) return;
+  const c = curve(days, series, floor, 300, 120);
+  el("history-line").setAttribute("d", c.line);
+  el("history-band").setAttribute("d", c.band);
+  el("history-top").textContent = `+${number(c.limit)} mm`;
+  el("history-bottom").textContent = `−${number(c.limit)} mm`;
+  el("history-end").textContent = TEXT[lang].day(number(days[days.length - 1]!));
 }
 
 function paint(): void {
@@ -49,17 +78,33 @@ function paint(): void {
 
   el("status").textContent = failed ? t[failed] : manifest ? "" : t.loading;
   el("reading").textContent = reading ? readingText(reading) : t.tap;
-  el("margin-note").hidden = !reading || !manifest?.layers.los;
+  const isSeries = manifest?.version === 2;
+  el("margin-note").hidden = !reading || !(manifest?.layers.los || isSeries);
+  el("margin-note").textContent = isSeries ? t.rateMarginNote : t.marginNote;
   el("view").hidden = !manifest?.layers.los;
-  el("legend").dataset["mode"] = mode;
+  el("legend").dataset["mode"] = isSeries ? "mm" : mode;
+  for (const e of ["demo", "series"] as const) el(`example-${e}`).setAttribute("aria-pressed", String(e === example));
+  plot();
   // With no map there is nothing to tap and no colours to explain.
-  for (const id of ["reading", "legend"]) el(id).hidden = failed !== undefined;
+  for (const id of ["reading", "legend", "legend-notes"]) el(id).hidden = failed !== undefined;
   if (!manifest) return;
   el("title").textContent = manifest.title[lang];
+  const zone = manifest.reference;
+  el("zone").hidden = el("zone-key").hidden = !zone;
+  if (zone) {
+    el("zone").style.left = `${((zone.x + 0.5) / manifest.width) * 100}%`;
+    el("zone").style.top = `${((zone.y + 0.5) / manifest.height) * 100}%`;
+    el("zone").style.width = `${((2 * zone.radius_m) / (manifest.width * manifest.pixel_m)) * 100}%`;
+  }
   el("synthetic").hidden = manifest.kind !== "synthetic";
-  el("key").textContent =
-    mode === "rings" ? t.ringsKey(ringMm()) : t.mmKey(number(rangeMm));
-  el("key-order").hidden = mode !== "rings";
+  // A scene with rings alone has no measured margin to quote.
+  const margin = Number.isFinite(marginMm) ? number(Math.ceil(marginMm)) : undefined;
+  el("key").textContent = isSeries
+    ? t.rateKey(number(rangeMm), margin!)
+    : mode === "rings"
+      ? t.ringsKey(ringMm(), margin)
+      : t.mmKey(number(rangeMm), margin);
+  el("key-order").hidden = isSeries || mode !== "rings";
   el("when").textContent = manifest.dates.length
     ? manifest.dates.map((d) => `${d.slice(0, 16).replace("T", " ")} UTC`).join(" → ")
     : t.noDates;
@@ -88,20 +133,34 @@ function select(x: number, y: number): void {
   post({ type: "read", ...point });
 }
 
+function put(target: HTMLCanvasElement, p: { width: number; height: number; rgba: ArrayBuffer }): void {
+  target.width = p.width;
+  target.height = p.height;
+  const image = new ImageData(new Uint8ClampedArray(p.rgba), p.width, p.height);
+  target.getContext("2d")?.putImageData(image, 0, 0);
+}
+
 worker.addEventListener("message", (event: MessageEvent<Response>) => {
   const message = event.data;
   if (message.type === "scene") {
     manifest = message.manifest;
     rangeMm = message.rangeMm;
+    marginMm = message.marginMm;
     // The mode may have been changed while the scene was loading.
-    post({ type: "mode", mode });
+    post({ type: "mode", mode: manifest.version === 2 ? "mm" : mode });
+  } else if (message.type === "relief") {
+    put(relief, message);
   } else if (message.type === "pixels") {
-    canvas.width = message.width;
-    canvas.height = message.height;
-    const image = new ImageData(new Uint8ClampedArray(message.rgba), message.width, message.height);
-    canvas.getContext("2d")?.putImageData(image, 0, 0);
+    put(canvas, message);
+    // The relief is already there: now the pattern appears over it, once.
+    canvas.classList.add("born");
   } else if (message.type === "reading") {
     reading = message.reading;
+    paint();
+    // On a phone the answer can fall below the screen: bring it into view.
+    const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el("reading").scrollIntoView({ block: "nearest", behavior: smooth ? "smooth" : "auto" });
+    return;
   } else {
     console.error(message.message);
     failed = message.type === "refused" ? "refused" : "failed";
@@ -143,11 +202,25 @@ for (const m of ["rings", "mm"] as const) {
     paint();
   });
 }
+/** Opens one of the two examples, forgetting the previous one. */
+function openExample(name: "demo" | "series"): void {
+  example = name;
+  manifest = reading = point = failed = undefined;
+  marker.hidden = true;
+  canvas.classList.remove("born");
+  const file = name === "demo" ? "data/demo/scene.json" : "data/series/scene.json";
+  post({ type: "load", url: new URL(file, document.baseURI).href, mode: name === "series" ? "mm" : mode });
+  paint();
+}
+for (const name of ["demo", "series"] as const) {
+  el(`example-${name}`).addEventListener("click", () => {
+    if (name !== example) openExample(name);
+  });
+}
 el("lang").addEventListener("click", () => {
   lang = lang === "es" ? "en" : "es";
   paint();
 });
 
-paint();
-post({ type: "load", url: new URL("data/demo/scene.json", document.baseURI).href, mode });
+openExample("demo");
 if (import.meta.env.PROD && "serviceWorker" in navigator) void navigator.serviceWorker.register("sw.js");

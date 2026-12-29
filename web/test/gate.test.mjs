@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { curve } from "../src/curve.ts";
 import { refusal } from "../src/gate.ts";
 
 const data = new URL("../public/data/", import.meta.url);
@@ -14,6 +15,7 @@ const margins = {
 const real = {
   ...good,
   layers: { ...good.layers, ...margins },
+  reference: { x: 1, y: 1, radius_m: 600 },
   kind: "observed",
   validation: "gps+geologist",
   dates: ["2015-08-24T10:00:00Z", "2015-09-17T10:00:00Z"],
@@ -32,8 +34,11 @@ test("unvalidated or unsourced observations are refused", () => {
     assert.notEqual(refusal({ ...real, ...change }), null, JSON.stringify(change));
   }
   assert.notEqual(refusal({ ...good, kind: "measured" }), null);
+  // Millimetres relative to nowhere.
+  assert.notEqual(refusal({ ...real, reference: null }), null);
   // Rings alone carry no margin.
-  assert.notEqual(refusal({ ...real, layers: good.layers }), null);
+  const { los: _l, sigma: _s, ...rings } = real.layers;
+  assert.notEqual(refusal({ ...real, layers: rings }), null);
 });
 
 test("a scene encoded differently is refused, not misread", () => {
@@ -43,4 +48,25 @@ test("a scene encoded differently is refused, not misread", () => {
   }
   const { height: _, ...without } = good.layers;
   assert.notEqual(refusal({ ...good, layers: without }), null);
+});
+
+test("draws the history with a band only where there is a margin", () => {
+  const c = curve([0, 10, 20, 30], [0, 5, Number.NaN, 8], [0, 1, 1, 1], 300, 120);
+  assert.equal(c.limit, 10);
+  assert.equal(c.line, "M0.0 60.0L100.0 30.0M300.0 12.0");
+  // Lone dates have no area to shade; the first has no margin at all.
+  assert.equal(c.band, "");
+  const full = curve([0, 10, 20], [0, 5, 8], [0, 1, 1], 300, 120);
+  assert.equal(full.band, "M150.0 18.0L300.0 0.0L300.0 24.0L150.0 42.0Z");
+});
+
+test("refuses a series it cannot read or that is not simulated", () => {
+  const series = JSON.parse(readFileSync(new URL("../public/data/series/scene.json", import.meta.url), "utf8"));
+  assert.equal(refusal(series), null);
+  assert.notEqual(refusal({ ...series, days: series.days.slice(0, 2) }), null);
+  assert.notEqual(refusal({ ...series, sigma_date: undefined }), null);
+  assert.notEqual(refusal({ ...series, component: "up" }), null);
+  assert.notEqual(refusal({ ...series, reference: null }), null);
+  const real = { kind: "observed", validation: "gps+geologist", dates: ["a", "b"], attribution: ["x"] };
+  assert.notEqual(refusal({ ...series, ...real }), null);
 });
