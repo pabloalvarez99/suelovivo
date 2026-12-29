@@ -10,8 +10,10 @@ pub const MIN_COHERENCE: f64 = 0.3;
 pub enum Mode {
     /// Wrapped phase: one colour cycle per half wavelength.
     Rings,
-    /// Line-of-sight displacement in mm.
+    /// Line-of-sight displacement in mm, or rate in mm/year in a series.
     Millimetres,
+    /// Shaded relief alone, what the pattern is then drawn over.
+    Relief,
 }
 
 #[derive(Default)]
@@ -20,7 +22,7 @@ pub struct Grid {
     pub height: usize,
     pub pixel_m: f64,
     /// Encoded layers, indexed like [`Layer::ALL`]; empty means absent.
-    pub layers: [Vec<u8>; 5],
+    pub layers: [Vec<u8>; 9],
 }
 
 const AWAY: [f64; 3] = [33.0, 102.0, 172.0];
@@ -54,6 +56,9 @@ pub fn cyclic(t: f64) -> [f64; 3] {
     }
 }
 
+/// Period of the hatching over unknown ground, pixels.
+const HATCH: usize = 9;
+
 impl Grid {
     pub fn value(&self, layer: Layer, x: usize, y: usize) -> Option<f64> {
         if x >= self.width || y >= self.height {
@@ -78,15 +83,46 @@ impl Grid {
         dot.clamp(0.0, 1.0)
     }
 
-    /// Largest absolute displacement among coherent pixels, mm.
+    /// What [`Mode::Millimetres`] draws: a series has a rate instead.
+    fn measure(&self) -> Layer {
+        if self.layers[Layer::Velocity as usize].is_empty() {
+            Layer::Los
+        } else {
+            Layer::Velocity
+        }
+    }
+
+    /// Largest absolute value drawn among coherent pixels.
     pub fn range_mm(&self) -> f64 {
         let mut max = 0.0_f64;
         for y in 0..self.height {
             for x in 0..self.width {
                 if self.trusted(x, y)
-                    && let Some(v) = self.value(Layer::Los, x, y)
+                    && let Some(v) = self.value(self.measure(), x, y)
                 {
                     max = max.max(v.abs());
+                }
+            }
+        }
+        max
+    }
+
+    /// Widest 95 % margin among coherent pixels of what is drawn, mm (mm per
+    /// year for a series): no value on the map is less certain than this. NaN
+    /// if the scene carries no margin.
+    pub fn margin_mm(&self) -> f64 {
+        // A rate comes with its interval; a displacement with one sigma.
+        let (layer, factor) = match self.measure() {
+            Layer::Velocity => (Layer::VelocityCi95, 1.0),
+            _ => (Layer::Sigma, 2.0),
+        };
+        let mut max = f64::NAN;
+        for y in 0..self.height {
+            for x in 0..self.width {
+                if self.trusted(x, y)
+                    && let Some(s) = self.value(layer, x, y)
+                {
+                    max = max.max(factor * s);
                 }
             }
         }
@@ -110,11 +146,19 @@ impl Grid {
                     Mode::Rings => self
                         .value(Layer::Phase, x, y)
                         .map(|p| cyclic(-p / std::f64::consts::PI)),
-                    Mode::Millimetres => self.value(Layer::Los, x, y).map(|v| diverging(v / range)),
+                    Mode::Millimetres => self
+                        .value(self.measure(), x, y)
+                        .map(|v| diverging(v / range)),
+                    Mode::Relief => None,
                 };
                 let rgb = match colour {
                     Some(c) if self.trusted(x, y) => c.map(|v| v * (0.55 + 0.5 * light)),
-                    _ => [60.0 + 160.0 * light; 3],
+                    // Unknown is hatched, so that it cannot pass for still.
+                    // The relief alone claims nothing and stays plain.
+                    _ => {
+                        let stripe = mode != Mode::Relief && (x + y) % HATCH < HATCH / 3;
+                        [(60.0 + 160.0 * light) * if stripe { 0.45 } else { 1.0 }; 3]
+                    }
                 };
                 out.extend(rgb.map(|v| v.round().clamp(0.0, 255.0) as u8));
                 // Outside the radar footprint there is nothing to draw.
@@ -159,6 +203,35 @@ mod tests {
             assert!(px[0] == px[1] && px[1] == px[2]);
         }
         assert_eq!(g.range_mm(), 0.0);
+        assert!(g.margin_mm().is_nan());
+    }
+
+    #[test]
+    fn a_series_quotes_the_interval_of_its_rate() {
+        let mut g = flat(0.9);
+        g.layers[Layer::Sigma as usize] = encode(Layer::Sigma, &[1.0; 3]);
+        assert_eq!(g.margin_mm(), 2.0);
+        g.layers[Layer::Velocity as usize] = encode(Layer::Velocity, &[-20.0, 0.0, 10.0]);
+        g.layers[Layer::VelocityCi95 as usize] = encode(Layer::VelocityCi95, &[3.0, 6.0, 4.0]);
+        assert_eq!(g.margin_mm(), 6.0);
+    }
+
+    #[test]
+    fn unknown_ground_is_hatched_and_the_relief_is_not() {
+        let mut g = flat(0.1);
+        g.width = 18;
+        g.layers[Layer::Los as usize] = encode(Layer::Los, &[0.0; 18]);
+        g.layers[Layer::Coherence as usize] = encode(Layer::Coherence, &[0.1; 18]);
+        g.layers[Layer::Height as usize] = encode(Layer::Height, &[500.0; 18]);
+        let greys = |mode| {
+            let mut v: Vec<u8> = g.render(mode).chunks(4).map(|p| p[0]).collect();
+            v.sort_unstable();
+            v.dedup();
+            v
+        };
+        assert_eq!(greys(Mode::Millimetres).len(), 2);
+        assert_eq!(greys(Mode::Rings).len(), 2);
+        assert_eq!(greys(Mode::Relief).len(), 1);
     }
 
     #[test]
