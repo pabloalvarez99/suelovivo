@@ -39,6 +39,17 @@ test("a margin of zero is no reading: neither a movement nor stillness", () => {
   }
 });
 
+test("a movement that is not said is never called smaller than a margin it may exceed", () => {
+  // 5.4 mm is above a margin of 4.9, and prints as 5 beside ±5.
+  const say = sentences("es", { version: 2, layers: {}, wavelength_m: 0.0555 });
+  assert.equal(say({ height: 1, coherence: 0.9, velocity: 5.4, ci95: 4.9 }), TEXT.es.stillRate("5"));
+  for (const [lang, words] of [["es", "no supera claramente el margen"], ["en", "does not clearly exceed the margin"]]) {
+    for (const text of [TEXT[lang].still("5"), TEXT[lang].stillRate("5"), TEXT[lang].spanStill("0", "12", "5")]) {
+      assert.ok(text.includes(words), text);
+    }
+  }
+});
+
 test("a movement is said only if it exceeds the margin as stored and as printed", () => {
   const say = sentences("es", { version: 2, layers: {}, wavelength_m: 0.0555 });
   const at = (velocity, ci95) => say({ height: 1, coherence: 0.9, velocity, ci95 });
