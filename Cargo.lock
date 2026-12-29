@@ -27,6 +27,11 @@ dependencies = [
 [[package]]
 name = "suelovivo-synth"
 version = "0.1.0"
+dependencies = [
+ "libm",
+ "suelovivo-sar",
+ "suelovivo-types",
+]
 
 [[package]]
 name = "suelovivo-timeseries"
