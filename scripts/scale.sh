@@ -8,9 +8,9 @@ cargo build --locked --release -q -p suelovivo-interferometry --example chain_sc
 target=$(cargo metadata --locked --format-version 1 --no-deps |
   sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
 
-echo "$(grep -m1 'model name' /proc/cpuinfo | sed 's/.*: //'), $cores cores, $(date -I)"
+echo "$(grep -m1 'model name' /proc/cpuinfo | sed 's/.*: //'), $cores cores, $(date -I), load average at start $(cut -d' ' -f1 /proc/loadavg)"
 echo
-echo "Seconds per stage; amplitude includes the trial resampling it measures on."
+echo "Seconds per stage, shortest of three runs; amplitude includes the trial resampling it measures on."
 echo
 echo "| lines×samples | Mpx | geometry | amplitude | resample | interferogram | Goldstein | geocode | total s | peak MiB |"
 echo "|---|---|---|---|---|---|---|---|---|---|"

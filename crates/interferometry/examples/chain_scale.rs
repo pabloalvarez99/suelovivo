@@ -35,27 +35,33 @@ fn main() {
     drop(pair.truth);
     let _ = std::fs::write("/proc/self/clear_refs", "5");
 
-    let mut seconds = Vec::new();
-    let mut clock = Instant::now();
-    let mut lap = || {
-        seconds.push(clock.elapsed().as_secs_f64());
-        clock = Instant::now();
-    };
-    let map = GeometryMap::new(reference, secondary, &pair.dem, 4, 8);
-    lap();
-    let first = resample_secondary(reference, secondary, &map, (0.0, 0.0));
-    let shift = amplitude_shift(reference, &first).unwrap_or((0.0, 0.0));
-    drop(first);
-    lap();
-    let resampled = resample_secondary(reference, secondary, &map, shift);
-    lap();
-    let out = interferogram(reference, &resampled, &map, (2, 8));
-    lap();
-    let filtered = goldstein(&out.phase, 0.6);
-    lap();
-    let grid = geocode(&out, 30.0);
-    lap();
-    std::hint::black_box((filtered, grid));
+    // The shortest of three runs per stage: other work on the machine only ever
+    // adds time.
+    let mut seconds = [f64::INFINITY; 6];
+    for _ in 0..3 {
+        let mut clock = Instant::now();
+        let mut stage = 0;
+        let mut lap = || {
+            seconds[stage] = seconds[stage].min(clock.elapsed().as_secs_f64());
+            stage += 1;
+            clock = Instant::now();
+        };
+        let map = GeometryMap::new(reference, secondary, &pair.dem, 4, 8);
+        lap();
+        let first = resample_secondary(reference, secondary, &map, (0.0, 0.0));
+        let shift = amplitude_shift(reference, &first).unwrap_or((0.0, 0.0));
+        drop(first);
+        lap();
+        let resampled = resample_secondary(reference, secondary, &map, shift);
+        lap();
+        let out = interferogram(reference, &resampled, &map, (2, 8));
+        lap();
+        let filtered = goldstein(&out.phase, 0.6);
+        lap();
+        let grid = geocode(&out, 30.0);
+        lap();
+        std::hint::black_box((filtered, grid));
+    }
 
     print!(
         "| {lines}×{samples} | {:.1} |",
