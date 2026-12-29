@@ -19,6 +19,7 @@
         <p data-t="lead"></p>
         <p id="synthetic" class="warning" data-t="synthetic">Esto es un ejemplo inventado por un programa. No es ningún lugar real.</p>
         <p id="limits" data-t="limits">No predice derrumbes ni dice si tu casa es segura: que aquí no se vea movimiento no significa estar a salvo.</p>
+        <p id="two-dates" data-t="twoDates">Con dos fechas, un hundimiento brusco puede verse igual que un suelo quieto. Por eso no ver movimiento aquí no significa estar a salvo.</p>
         <p id="unvalidated" data-t="unvalidated">Método sin validar: todavía no se ha comparado con GPS ni lo ha revisado un geólogo.</p>
         <p class="official">
           <span id="official-text" data-t="official">Ante una emergencia o una grieta nueva, no uses esta página: sigue a la autoridad.</span>
@@ -80,6 +81,18 @@
       </figure>
 
       <section class="answer">
+        <h2 data-t="wait">¿Cuánto hay que esperar para verlo?</h2>
+        <table id="wait">
+          <thead>
+            <tr><th scope="col" data-t="waitRate">Si la zona baja</th><th scope="col" data-t="waitTime">Se alcanzaba a ver en</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row" data-t="wait20">20 mm por año</th><td data-t="after20">cerca de 1 año</td></tr>
+            <tr><th scope="row" data-t="wait10">10 mm por año</th><td data-t="after10">cerca de 2 años</td></tr>
+            <tr><th scope="row" data-t="wait5">5 mm por año</th><td data-t="after5">ni en 3 años es seguro</td></tr>
+          </tbody>
+        </table>
+        <p id="wait-note" class="note" data-t="waitNote">En una simulación, en el centro de una zona de unos 600 m que baja en vertical, con una pasada cada 12 días. Los plazos son aproximados y con imágenes reales puede que haya que esperar más. No sirve para un hundimiento brusco ni dice qué pasará después.</p>
         <h2 data-t="near">Si vives cerca de un relave o de una ladera</h2>
         <p id="near-limits" data-t="nearText">Esta página no puede decirte si es seguro, y no ver movimiento aquí no significa estar a salvo: el satélite pasa cada tantos días, no ve bajo tierra y donde hay obras o vegetación no mide.</p>
         <p id="near-ask" data-t="nearAsk">Para saber qué se sabe de ese lugar, pregunta a SERNAGEOMIN (geología, minería y relaves). Para saber qué hacer y por dónde evacuar, a SENAPRED y a tu municipalidad. Esta página no reemplaza a ninguno.</p>
