@@ -1,8 +1,15 @@
-//! Power-of-two FFT (Stockham autosort, split real/imaginary so that the
-//! compiler vectorises the butterflies).
+//! Power-of-two FFT (Stockham autosort).
+//!
+//! Real and imaginary parts are kept apart and several transforms advance
+//! together, one per lane, so that the compiler vectorises the butterflies at
+//! every stage with no `unsafe` and no target-specific code. Each lane performs
+//! the same operations as a lone transform: the results match to the bit.
 
 use std::f64::consts::PI;
 use suelovivo_types::Complex32;
+
+/// Rows or columns of a square transformed together.
+const LANES: usize = 8;
 
 /// A plan for transforms of one length.
 pub struct Fft {
@@ -41,10 +48,16 @@ impl Fft {
 
     fn run(&self, data: &mut [Complex32], direction: f32) {
         assert_eq!(data.len(), self.n);
-        let mut re: Vec<f32> = data.iter().map(|v| v.re).collect();
-        let mut im: Vec<f32> = data.iter().map(|v| v.im).collect();
-        let mut out_re = vec![0.0; self.n];
-        let mut out_im = vec![0.0; self.n];
+        let mut work = Work::<1>::new(self.n);
+        work.load(|j, _| data[j]);
+        self.stages(&mut work, direction);
+        for (j, v) in data.iter_mut().enumerate() {
+            *v = work.get(j, 0);
+        }
+    }
+
+    /// Unscaled transform of every lane of `work`.
+    fn stages<const L: usize>(&self, work: &mut Work<L>, direction: f32) {
         let half = self.n / 2;
         let mut stride = 1;
         while stride < self.n {
@@ -53,50 +66,98 @@ impl Fft {
                 let wr = self.cos[p * stride];
                 let wi = direction * self.sin[p * stride];
                 let (ar, br) = (
-                    &re[stride * p..][..stride],
-                    &re[stride * (p + groups)..][..stride],
+                    &work.re[stride * p..][..stride],
+                    &work.re[stride * (p + groups)..][..stride],
                 );
                 let (ai, bi) = (
-                    &im[stride * p..][..stride],
-                    &im[stride * (p + groups)..][..stride],
+                    &work.im[stride * p..][..stride],
+                    &work.im[stride * (p + groups)..][..stride],
                 );
-                let (sum_r, dif_r) = out_re[2 * stride * p..][..2 * stride].split_at_mut(stride);
-                let (sum_i, dif_i) = out_im[2 * stride * p..][..2 * stride].split_at_mut(stride);
+                let (sum_r, dif_r) =
+                    work.out_re[2 * stride * p..][..2 * stride].split_at_mut(stride);
+                let (sum_i, dif_i) =
+                    work.out_im[2 * stride * p..][..2 * stride].split_at_mut(stride);
                 for q in 0..stride {
-                    let (dr, di) = (ar[q] - br[q], ai[q] - bi[q]);
-                    sum_r[q] = ar[q] + br[q];
-                    sum_i[q] = ai[q] + bi[q];
-                    dif_r[q] = dr * wr - di * wi;
-                    dif_i[q] = dr * wi + di * wr;
+                    for l in 0..L {
+                        let (dr, di) = (ar[q][l] - br[q][l], ai[q][l] - bi[q][l]);
+                        sum_r[q][l] = ar[q][l] + br[q][l];
+                        sum_i[q][l] = ai[q][l] + bi[q][l];
+                        dif_r[q][l] = dr * wr - di * wi;
+                        dif_i[q][l] = dr * wi + di * wr;
+                    }
                 }
             }
-            std::mem::swap(&mut re, &mut out_re);
-            std::mem::swap(&mut im, &mut out_im);
+            std::mem::swap(&mut work.re, &mut work.out_re);
+            std::mem::swap(&mut work.im, &mut work.out_im);
             stride *= 2;
-        }
-        for (v, (r, i)) in data.iter_mut().zip(re.into_iter().zip(im)) {
-            *v = Complex32::new(r, i);
         }
     }
 
     /// Transforms an `n × n` row-major square in both directions.
     pub fn square(&self, data: &mut [Complex32], inverse: bool) {
+        assert_eq!(data.len(), self.n * self.n);
+        if self.n < LANES {
+            self.passes::<1>(data, inverse);
+        } else {
+            self.passes::<LANES>(data, inverse);
+        }
+    }
+
+    /// Every row, then every column, `L` at a time.
+    fn passes<const L: usize>(&self, data: &mut [Complex32], inverse: bool) {
         let n = self.n;
-        assert_eq!(data.len(), n * n);
-        for _ in 0..2 {
-            for row in data.chunks_mut(n) {
-                if inverse {
-                    self.inverse(row);
-                } else {
-                    self.forward(row);
-                }
-            }
-            for i in 0..n {
-                for j in i + 1..n {
-                    data.swap(i * n + j, j * n + i);
+        let direction = if inverse { -1.0 } else { 1.0 };
+        let scale = if inverse { 1.0 / n as f32 } else { 1.0 };
+        let mut work = Work::<L>::new(n);
+        // Element `j` of line `i` is at `i * line + j * step`.
+        for (line, step) in [(n, 1), (1, n)] {
+            for first in (0..n).step_by(L) {
+                work.load(|j, l| data[(first + l) * line + j * step]);
+                self.stages(&mut work, direction);
+                for j in 0..n {
+                    for l in 0..L {
+                        let v = work.get(j, l);
+                        data[(first + l) * line + j * step] =
+                            Complex32::new(v.re * scale, v.im * scale);
+                    }
                 }
             }
         }
+    }
+}
+
+/// `L` signals of one length, interleaved, and room for the other half of each
+/// stage.
+struct Work<const L: usize> {
+    re: Vec<[f32; L]>,
+    im: Vec<[f32; L]>,
+    out_re: Vec<[f32; L]>,
+    out_im: Vec<[f32; L]>,
+}
+
+impl<const L: usize> Work<L> {
+    fn new(n: usize) -> Self {
+        let zeros = || vec![[0.0; L]; n];
+        Self {
+            re: zeros(),
+            im: zeros(),
+            out_re: zeros(),
+            out_im: zeros(),
+        }
+    }
+
+    /// Fills element `j` of lane `l` with `value(j, l)`.
+    fn load(&mut self, value: impl Fn(usize, usize) -> Complex32) {
+        for (j, (re, im)) in self.re.iter_mut().zip(&mut self.im).enumerate() {
+            for l in 0..L {
+                let v = value(j, l);
+                (re[l], im[l]) = (v.re, v.im);
+            }
+        }
+    }
+
+    fn get(&self, j: usize, l: usize) -> Complex32 {
+        Complex32::new(self.re[j][l], self.im[j][l])
     }
 }
 
@@ -130,6 +191,38 @@ mod tests {
                 }
                 assert!((f64::from(got.re) - re).abs() < 2e-4, "n={n} k={k}");
                 assert!((f64::from(got.im) - im).abs() < 2e-4, "n={n} k={k}");
+            }
+        }
+    }
+
+    #[test]
+    fn lanes_give_the_bits_of_lone_transforms() {
+        for n in [4, 8, 32, 64] {
+            let x = signal(n * n);
+            let fft = Fft::new(n);
+            for inverse in [false, true] {
+                let mut together = x.clone();
+                fft.square(&mut together, inverse);
+                let mut alone = x.clone();
+                let one = |line: &mut [Complex32]| {
+                    if inverse {
+                        fft.inverse(line);
+                    } else {
+                        fft.forward(line);
+                    }
+                };
+                alone.chunks_mut(n).for_each(one);
+                for i in 0..n {
+                    let mut column: Vec<_> = (0..n).map(|j| alone[j * n + i]).collect();
+                    one(&mut column);
+                    for (j, v) in column.into_iter().enumerate() {
+                        alone[j * n + i] = v;
+                    }
+                }
+                let bits = |v: &[Complex32]| -> Vec<(u32, u32)> {
+                    v.iter().map(|c| (c.re.to_bits(), c.im.to_bits())).collect()
+                };
+                assert_eq!(bits(&together), bits(&alone), "n={n} inverse={inverse}");
             }
         }
     }

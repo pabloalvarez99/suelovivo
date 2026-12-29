@@ -1,0 +1,19 @@
+[package]
+name = "suelovivo-illapel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+libm = "0.2"
+suelovivo-interferometry = { path = "../interferometry" }
+suelovivo-sar = { path = "../sar" }
+suelovivo-types = { path = "../types" }
+
+[dev-dependencies]
+suelovivo-synth = { path = "../synth" }
+
+[lints]
+workspace = true

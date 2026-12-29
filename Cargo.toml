@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# A vendored copy of the shared terreno workspace; used through path dependencies.
+exclude = ["crates/terreno"]
 
 [workspace.package]
 version = "0.1.0"

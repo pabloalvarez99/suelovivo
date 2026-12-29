@@ -12,3 +12,8 @@ workspace = true
 [dependencies]
 libm = "0.2"
 suelovivo-types = { path = "../types" }
+
+[dev-dependencies]
+suelovivo-interferometry = { path = "../interferometry" }
+suelovivo-synth = { path = "../synth" }
+suelovivo-sar = { path = "../sar" }

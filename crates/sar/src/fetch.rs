@@ -5,16 +5,22 @@
 //! from `~/.netrc` by itself: this code never sees them. Files are fetched one
 //! at a time and never twice.
 
+use std::collections::BTreeMap;
 use std::{
     fs,
     io::Read,
     path::{Path, PathBuf},
     process::Command,
+    thread,
+    time::Duration,
 };
 
 use crate::{Error, Result};
 
 const SEARCH: &str = "https://api.daac.asf.alaska.edu/services/search/param";
+/// How long and how many times to wait for a file the server is still making.
+const WAIT: Duration = Duration::from_secs(if cfg!(test) { 0 } else { 10 });
+const MAX_WAITS: u32 = 60;
 
 /// One burst of one pass, as the catalogue describes it.
 #[derive(Clone, Debug, PartialEq)]
@@ -62,6 +68,22 @@ pub fn search(latitude: f64, longitude: f64, start: &str, end: &str) -> Result<V
         return Err(failure("catalogue search", &output.stderr));
     }
     parse_csv(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// Groups records into one time series per burst footprint, longest first.
+/// Only the latest entry of each day is kept, in case a pass is listed twice.
+pub fn series(records: &[BurstRecord]) -> Vec<Vec<BurstRecord>> {
+    let mut bursts: BTreeMap<&str, BTreeMap<&str, &BurstRecord>> = BTreeMap::new();
+    for r in records {
+        let day = r.start_time.get(..10).unwrap_or(&r.start_time);
+        bursts.entry(&r.full_burst_id).or_default().insert(day, r);
+    }
+    let mut out: Vec<Vec<BurstRecord>> = bursts
+        .into_values()
+        .map(|days| days.into_values().cloned().collect())
+        .collect();
+    out.sort_by_key(|s| std::cmp::Reverse(s.len()));
+    out
 }
 
 fn parse_csv(text: &str) -> Result<Vec<BurstRecord>> {
@@ -171,17 +193,34 @@ pub fn download(url: &str, cache: &Path) -> Result<PathBuf> {
     partial.push(".part");
     let partial = PathBuf::from(partial);
     let cookies = cache.join(".cookies");
-    let output = curl()
-        .arg("--netrc-optional")
-        .arg("--cookie")
-        .arg(&cookies)
-        .arg("--cookie-jar")
-        .arg(&cookies)
-        .arg("--output")
-        .arg(&partial)
-        .arg("--")
-        .arg(url)
-        .output()?;
+    let mut attempt = 0;
+    let output = loop {
+        let output = curl()
+            .arg("--netrc-optional")
+            .arg("--cookie")
+            .arg(&cookies)
+            .arg("--cookie-jar")
+            .arg(&cookies)
+            .args(["--write-out", "%{http_code}"])
+            .arg("--output")
+            .arg(&partial)
+            .arg("--")
+            .arg(url)
+            .output()?;
+        // ASF cuts bursts out of the product on first request and answers 202
+        // until the file is ready.
+        if output.stdout != b"202" {
+            break output;
+        }
+        let _ = fs::remove_file(&partial);
+        attempt += 1;
+        if attempt == MAX_WAITS {
+            return Err(Error::Fetch(
+                "the server is still preparing the file; run again later".into(),
+            ));
+        }
+        thread::sleep(WAIT);
+    };
     let refused = !output.status.success() || is_html(&partial)?;
     if refused {
         let _ = fs::remove_file(&partial);
@@ -235,7 +274,8 @@ mod tests {
 
     use super::*;
 
-    /// Serves each body once, on the loopback interface.
+    /// Serves each body once, on the loopback interface. A body starting with
+    /// `202` is sent with that status.
     fn serve(bodies: Vec<&'static str>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
@@ -246,7 +286,8 @@ mod tests {
                 let _ = stream.read(&mut request).unwrap();
                 write!(
                     stream,
-                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    "HTTP/1.1 {} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    if body.starts_with("202") { 202 } else { 200 },
                     body.len()
                 )
                 .unwrap();
@@ -268,6 +309,37 @@ mod tests {
         assert!(download(&format!("{base}/S1A/IW2/VV/3.tiff"), &cache).is_err());
         assert!(!cache.join("S1A_IW2_VV_3.tiff").exists());
         fs::remove_dir_all(cache).unwrap();
+    }
+
+    #[test]
+    fn waits_while_the_server_prepares_a_file() {
+        let cache = std::env::temp_dir().join(format!("suelovivo-wait-{}", std::process::id()));
+        let base = serve(vec!["202 cutting", "202 cutting", "burst bytes"]);
+        let file = download(&format!("{base}/S1A/IW2/VV/2.tiff"), &cache).unwrap();
+        assert_eq!(fs::read_to_string(file).unwrap(), "burst bytes");
+        fs::remove_dir_all(cache).unwrap();
+    }
+
+    #[test]
+    fn records_group_into_one_series_per_burst() {
+        let record = |id: &str, time: &str| BurstRecord {
+            start_time: time.into(),
+            direction: "DESCENDING".into(),
+            path: 156,
+            full_burst_id: id.into(),
+            burst_index: 0,
+            data_url: format!("https://x/{id}/{time}.tiff"),
+        };
+        let got = series(&[
+            record("a", "2015-09-17T10:00:00Z"),
+            record("b", "2015-08-24T10:00:03Z"),
+            record("a", "2015-08-24T10:00:00Z"),
+            record("a", "2015-09-17T10:00:01Z"),
+        ]);
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].len(), 2);
+        assert_eq!(got[0][0].start_time, "2015-08-24T10:00:00Z");
+        assert_eq!(got[0][1].start_time, "2015-09-17T10:00:01Z");
     }
 
     #[test]

@@ -8,6 +8,9 @@ use std::f64::consts::PI;
 use suelovivo_types::{Complex32, Raster, Slc};
 
 const WINDOW: usize = 64;
+/// The median of this many windows is already far finer than one of them;
+/// measuring every window of a large image only costs time.
+const MOST_WINDOWS: usize = 400;
 
 /// (line, sample) correction to add to the shift given to
 /// [`crate::resample_secondary`], from amplitude cross-correlation of windows
@@ -51,6 +54,12 @@ pub fn amplitude_shift(reference: &Slc, secondary: &Raster<Complex32>) -> Option
         for left in (0..=reference.samples.width.checked_sub(WINDOW)?).step_by(WINDOW) {
             corners.push((top, left));
         }
+    }
+    if corners.len() > MOST_WINDOWS {
+        // Spread evenly over the whole image.
+        corners = (0..MOST_WINDOWS)
+            .map(|k| corners[k * corners.len() / MOST_WINDOWS])
+            .collect();
     }
     // The offset one window measures, if it has a clear peak.
     let measure = |top: usize, left: usize| {

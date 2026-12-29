@@ -26,4 +26,6 @@ bursts = root.find("swathTiming/burstList")
 for burst in list(bursts)[2:]:
     bursts.remove(burst)
 bursts.set("count", str(len(bursts)))
+# Apache-2.0 section 4(b): a changed file says so.
+root.insert(0, ET.Comment(" Modified from the original: cut down by trim.py. See NOTICE.md. "))
 tree.write(sys.argv[2], encoding="UTF-8", xml_declaration=True)
