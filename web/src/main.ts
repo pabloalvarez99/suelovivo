@@ -103,7 +103,7 @@ function paint(): void {
     ? t.rateKey(number(rangeMm), margin!)
     : mode === "rings"
       ? t.ringsKey(ringMm(), margin)
-      : t.mmKey(number(rangeMm), margin!);
+      : t.mmKey(number(rangeMm), margin);
   el("key-order").hidden = isSeries || mode !== "rings";
   el("when").textContent = manifest.dates.length
     ? manifest.dates.map((d) => `${d.slice(0, 16).replace("T", " ")} UTC`).join(" → ")
