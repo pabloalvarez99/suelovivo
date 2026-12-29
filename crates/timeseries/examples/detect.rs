@@ -10,7 +10,10 @@
 //! Each seed is one synthetic history: three bowls of 5, 10 and 20 mm/year, a
 //! pass every 12 days for three years, new atmosphere and noise on every pass.
 //! `DUMP=dir` also writes the observations, the truth and the results, for
-//! `scripts/compare_mintpy.py`.
+//! `scripts/compare_mintpy.py` and `examples/attack.rs`. `PASSES` shortens the
+//! three years. `MISSING=fraction` takes away every pass of June to August (day
+//! 0 is 1 January) and that fraction of the rest; pairs are then formed between
+//! the passes left.
 //!
 //! The margin is computed from the series alone: nothing the simulator
 //! injected is given to it.
@@ -76,6 +79,25 @@ fn write(path: &Path, parts: &[&[f32]]) {
         .flat_map(|v| v.to_le_bytes())
         .collect();
     std::fs::write(path, bytes).expect("dump file");
+}
+
+/// The passes left after winter and a random `fraction` of the rest are lost.
+fn present(days: &[f64], fraction: f64, seed: u64) -> Vec<f64> {
+    let mut state = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+    let mut uniform = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) as f64 / (1u64 << 53) as f64
+    };
+    days.iter()
+        .enumerate()
+        .filter(|&(n, &day)| {
+            let lost = uniform() < fraction;
+            n == 0 || (!(151.0..243.0).contains(&(day % 365.25)) && !lost)
+        })
+        .map(|(_, &day)| day)
+        .collect()
 }
 
 fn run(seed: u64, atmosphere: f64, steps: &[usize], days: &[f64], tallies: &mut [Tally; 5]) {
@@ -212,6 +234,28 @@ fn run(seed: u64, atmosphere: f64, steps: &[usize], days: &[f64], tallies: &mut 
             .collect();
         std::fs::write(dir.join("marks.u8"), marks).expect("marks");
         write(&dir.join("rate.f32"), &[&rate.data]);
+        // East and north of each cell, m, and the height of the ground there.
+        let dem = stack.dem();
+        let places: [Vec<f32>; 3] = [
+            ground.iter().map(|g| g.0 as f32).collect(),
+            ground.iter().map(|g| g.1 as f32).collect(),
+            ground
+                .iter()
+                .map(|&(east, north)| {
+                    let lat = scene.latitude + north / DEGREE;
+                    let lon = scene.longitude + east / (DEGREE * scene.latitude.to_radians().cos());
+                    let row = ((dem.north - lat) / dem.lat_step).round().max(0.0) as usize;
+                    let column = ((lon - dem.west) / dem.lon_step).round().max(0.0) as usize;
+                    let row = row.min(dem.height.height - 1);
+                    let column = column.min(dem.height.width - 1);
+                    dem.height.data[row * dem.height.width + column]
+                })
+                .collect(),
+        ];
+        write(
+            &dir.join("ground.f32"),
+            &[&places[0], &places[1], &places[2]],
+        );
         let all = |rasters: &[Raster<f32>]| {
             rasters
                 .iter()
@@ -230,7 +274,8 @@ fn run(seed: u64, atmosphere: f64, steps: &[usize], days: &[f64], tallies: &mut 
         std::fs::write(dir.join("meta.txt"), meta).expect("meta");
     }
 
-    for (&months, tally) in MONTHS.iter().zip(tallies) {
+    let reached = |m: f64| days[dates - 1] >= m * MONTH - DAYS;
+    for (&months, tally) in MONTHS.iter().zip(tallies).filter(|(m, _)| reached(**m)) {
         let length = passes_within(days, months);
         let count = pairs.iter().take_while(|p| p.second < length).count();
         let series = invert_stack(
@@ -294,11 +339,19 @@ fn main() {
             .map(|&d| f64::from(d - copiapo::DESCENDING_DAYS[0]))
             .collect()
     } else {
-        (0..91).map(|n| f64::from(n) * DAYS).collect()
+        let passes = std::env::var("PASSES").map_or(91, |v| v.parse().expect("passes"));
+        (0..passes).map(|n| f64::from(n) * DAYS).collect()
     };
     let mut tallies: [Tally; 5] = Default::default();
+    let missing: Option<f64> = std::env::var("MISSING")
+        .ok()
+        .map(|v| v.parse().expect("missing"));
     let first: u64 = std::env::var("FIRST").map_or(1, |v| v.parse().expect("seed"));
     for seed in first..first + seeds {
+        let days = match missing {
+            Some(fraction) => present(&days, fraction, seed),
+            None => days.clone(),
+        };
         run(seed, atmosphere * 1e-3, &steps, &days, &mut tallies);
         eprintln!("seed {seed} of {seeds}");
     }
@@ -310,7 +363,7 @@ fn main() {
         "| passes | months | 5 mm/yr seen | 10 mm/yr seen | 20 mm/yr seen | false alarms | truth inside the 95 % interval | median half width, mm/yr | rate RMS error, mm/yr | no margin |"
     );
     println!("|---|---|---|---|---|---|---|---|---|---|");
-    for (&months, t) in MONTHS.iter().zip(&tallies) {
+    for (&months, t) in MONTHS.iter().zip(&tallies).filter(|(_, t)| t.covered.1 > 0) {
         let length = passes_within(&days, months);
         let n = t.covered.1 as f64;
         println!(
