@@ -46,6 +46,32 @@ download), so none of its station figures are used.
 - The sum of interferograms (the simple method) is reported next to ours.
   Whatever comes out is published.
 
+## The GPS side, 2018-2021 (preliminary)
+
+`python3 -I scripts/gps_rates.py <cache-dir>`, computed after the rule above was
+committed, with a nominal line of sight.
+
+| pair | view | GPS difference, mm/yr | one sigma | days |
+|---|---|---|---|---|
+| NAVI-TLGT | up | -15.3 | 0.6 | 721 |
+| NAVI-TLGT | ascending | -11.5 | 0.5 | 721 |
+| NAVI-TLGT | descending | -14.5 | 0.5 | 721 |
+| QTAY-ROB1 | up | -10.9 | 0.5 | 533 |
+| QTAY-ROB1 | ascending | -11.9 | 0.4 | 533 |
+| QTAY-ROB1 | descending | -6.3 | 0.4 | 533 |
+| VALN-ROB1 | up | -8.7 | 0.5 | 819 |
+| VALN-ROB1 | ascending | -11.1 | 0.4 | 819 |
+| VALN-ROB1 | descending | -3.7 | 0.5 | 819 |
+| VALN-TRPD | up | 0.9 | 0.4 | 907 |
+| VALN-TRPD | ascending | 0.8 | 0.3 | 907 |
+| VALN-TRPD | descending | 0.9 | 0.4 | 907 |
+
+The pairs sink 9 to 15 mm a year in the vertical, and the neighbours of the null
+control differ by under 1 mm a year. The sigmas treat quarters of the record as
+independent and are probably too small. In line of sight the difference ranges
+from 4 to 14 mm a year: several pairs are near or below what a few years of
+radar dates resolved in simulation.
+
 ## What it cannot show
 
 The pairs are tens of kilometres apart, where atmosphere and orbit errors are
