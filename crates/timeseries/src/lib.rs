@@ -65,6 +65,10 @@ pub struct PixelSeries {
     /// NaN, and `velocity` with it, when the margin cannot be known: fewer than
     /// three dates, no redundant interferogram, or a date that only rejected
     /// interferograms tie to the rest.
+    ///
+    /// **It assumes the whole cycles were resolved.** Cycles wrong by the same
+    /// count for a date in every interferogram close every triplet and fit as
+    /// motion, with no sign in this margin. See the crate's README.
     pub velocity_ci95: f64,
     /// RMS disagreement between the interferograms and the series, m.
     pub misfit: f64,

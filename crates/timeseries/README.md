@@ -53,6 +53,18 @@ The interval does not include atmosphere correlated in time, a seasonal or
 terrain-bound delay, or errors of the reference area: the simulator has none of
 the first two, so real data will do worse.
 
+## What no margin covers
+
+The interval is the noise left once the whole cycles are right. A cycle belonging
+to a date (the same error in every interferogram that uses it) closes every
+triplet. In a stack of four dates 12 days apart, one extra cycle per date fits
+exactly as 0.84 m/year, with an interval a hair wide and no closure failure
+(`cycles_that_belong_to_dates_read_as_motion`). The same holds for real motion
+of more than half a cycle, 14 mm toward or away from the satellite, between
+neighbouring points from one pass to the next: it is sampled away before
+anything here sees it. So a still reading is not proof of stable ground, and a
+fast one needs a second source.
+
 ## Cost per point
 
 `cargo run --release -p suelovivo-timeseries --example series_cost`, one thread,
