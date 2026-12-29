@@ -85,13 +85,13 @@ As each one states its result:
 | months | method | 5 mm/yr seen | 10 mm/yr seen | 20 mm/yr seen | false alarms | truth inside the 95 % interval | median half width, mm/yr | rate RMS error, mm/yr |
 |---|---|---|---|---|---|---|---|---|
 | 6 | suelovivo | 3 % | 5 % | 64 % | 3.6 % | 96.2 % | 14.1 | 6.8 |
-| 6 | MintPy | 11 % | 14 % | 77 % | 10.9 % | 88.9 % | 11.4 | 6.8 |
+| 6 | MintPy | 11 % | 14 % | 77 % | 10.9 % | 89.0 % | 11.4 | 6.8 |
 | 12 | suelovivo | 29 % | 62 % | 100 % | 3.4 % | 96.5 % | 6.4 | 4.1 |
-| 12 | MintPy | 65 % | 82 % | 100 % | 18.3 % | 81.9 % | 4.5 | 3.7 |
+| 12 | MintPy | 65 % | 82 % | 100 % | 18.1 % | 82.0 % | 4.5 | 3.7 |
 | 24 | suelovivo | 62 % | 99 % | 100 % | 2.7 % | 98.2 % | 3.6 | 2.3 |
-| 24 | MintPy | 93 % | 94 % | 100 % | 34.7 % | 70.6 % | 1.6 | 2.1 |
-| 36 | suelovivo | 75 % | 97 % | 100 % | 5.3 % | 97.2 % | 2.6 | 1.8 |
-| 36 | MintPy | 96 % | 97 % | 100 % | 58.6 % | 47.2 % | 0.9 | 1.8 |
+| 24 | MintPy | 93 % | 94 % | 100 % | 34.4 % | 70.8 % | 1.6 | 2.1 |
+| 36 | suelovivo | 76 % | 99 % | 100 % | 5.3 % | 97.2 % | 2.6 | 1.8 |
+| 36 | MintPy | 97 % | 99 % | 100 % | 58.4 % | 47.4 % | 0.9 | 1.7 |
 
 MintPy's rate is as good or slightly better (3.7 against 4.1 mm/yr at twelve
 months). Its margin shrinks as if every interferogram were independent, so with
@@ -102,13 +102,13 @@ their margins' sizes, each margin scaled until it gives 5 % of false alarms
 | months | method | 5 mm/yr seen | 10 mm/yr seen | 20 mm/yr seen |
 |---|---|---|---|---|
 | 6 | suelovivo | 4 % | 6 % | 69 % |
-| 6 | MintPy | 3 % | 10 % | 55 % |
-| 12 | suelovivo | 40 % | 72 % | 100 % |
-| 12 | MintPy | 26 % | 49 % | 100 % |
+| 6 | MintPy | 3 % | 10 % | 56 % |
+| 12 | suelovivo | 39 % | 72 % | 100 % |
+| 12 | MintPy | 28 % | 49 % | 100 % |
 | 24 | suelovivo | 77 % | 99 % | 100 % |
-| 24 | MintPy | 38 % | 90 % | 100 % |
-| 36 | suelovivo | 75 % | 97 % | 100 % |
-| 36 | MintPy | 51 % | 92 % | 100 % |
+| 24 | MintPy | 41 % | 90 % | 100 % |
+| 36 | suelovivo | 76 % | 99 % | 100 % |
+| 36 | MintPy | 51 % | 94 % | 100 % |
 
 Limits: synthetic data only, and the simulator is ours; the noise it draws is the
 noise our margin was designed for (tuned on other seeds, 1 to 8). MintPy has
