@@ -144,7 +144,7 @@ fn default_threads() -> usize {
     if cfg!(target_arch = "wasm32") {
         1
     } else {
-        std::thread::available_parallelism().map_or(1, |n| n.get().min(8))
+        std::thread::available_parallelism().map_or(1, |n| n.get().min(4))
     }
 }
 

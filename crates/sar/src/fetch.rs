@@ -5,6 +5,7 @@
 //! from `~/.netrc` by itself: this code never sees them. Files are fetched one
 //! at a time and never twice.
 
+use std::collections::BTreeMap;
 use std::{
     fs,
     io::Read,
@@ -62,6 +63,22 @@ pub fn search(latitude: f64, longitude: f64, start: &str, end: &str) -> Result<V
         return Err(failure("catalogue search", &output.stderr));
     }
     parse_csv(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// Groups records into one time series per burst footprint, longest first.
+/// Only the latest entry of each day is kept, in case a pass is listed twice.
+pub fn series(records: &[BurstRecord]) -> Vec<Vec<BurstRecord>> {
+    let mut bursts: BTreeMap<&str, BTreeMap<&str, &BurstRecord>> = BTreeMap::new();
+    for r in records {
+        let day = r.start_time.get(..10).unwrap_or(&r.start_time);
+        bursts.entry(&r.full_burst_id).or_default().insert(day, r);
+    }
+    let mut out: Vec<Vec<BurstRecord>> = bursts
+        .into_values()
+        .map(|days| days.into_values().cloned().collect())
+        .collect();
+    out.sort_by_key(|s| std::cmp::Reverse(s.len()));
+    out
 }
 
 fn parse_csv(text: &str) -> Result<Vec<BurstRecord>> {
@@ -268,6 +285,28 @@ mod tests {
         assert!(download(&format!("{base}/S1A/IW2/VV/3.tiff"), &cache).is_err());
         assert!(!cache.join("S1A_IW2_VV_3.tiff").exists());
         fs::remove_dir_all(cache).unwrap();
+    }
+
+    #[test]
+    fn records_group_into_one_series_per_burst() {
+        let record = |id: &str, time: &str| BurstRecord {
+            start_time: time.into(),
+            direction: "DESCENDING".into(),
+            path: 156,
+            full_burst_id: id.into(),
+            burst_index: 0,
+            data_url: format!("https://x/{id}/{time}.tiff"),
+        };
+        let got = series(&[
+            record("a", "2015-09-17T10:00:00Z"),
+            record("b", "2015-08-24T10:00:03Z"),
+            record("a", "2015-08-24T10:00:00Z"),
+            record("a", "2015-09-17T10:00:01Z"),
+        ]);
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].len(), 2);
+        assert_eq!(got[0][0].start_time, "2015-08-24T10:00:00Z");
+        assert_eq!(got[0][1].start_time, "2015-09-17T10:00:01Z");
     }
 
     #[test]

@@ -43,8 +43,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sizes = [(256, 768), (512, 1536), (1024, 3072), (1500, 8192)];
     let runs = sizes
         .iter()
-        .map(|&(l, s)| (l, s, 8))
-        .chain([1, 2, 4, 16].iter().map(|&t| (1024, 3072, t)));
+        .map(|&(l, s)| (l, s, 4))
+        .chain([1, 2, 4, 5].iter().map(|&t| (1024, 3072, t)));
     for (lines, samples, threads) in runs {
         let status = std::process::Command::new(&me)
             .args([lines, samples, threads].map(|v: usize| v.to_string()))
