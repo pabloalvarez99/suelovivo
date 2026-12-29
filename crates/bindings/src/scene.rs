@@ -249,6 +249,8 @@ impl Scene {
                     || stack.displacement.len() != n
                     || !stack.days.windows(2).all(|w| w[0] < w[1])
                     || !stack.sigma_date.iter().all(|s| s.is_finite() && *s >= 0.0)
+                    // Only the first date is exact, being zero by definition.
+                    || !stack.sigma_date[1..].iter().all(|&s| s > 0.0)
                 {
                     return Err("series needs three or more increasing dates, each with a margin");
                 }

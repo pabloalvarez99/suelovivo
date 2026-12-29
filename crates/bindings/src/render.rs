@@ -92,13 +92,24 @@ impl Grid {
         }
     }
 
+    /// The value drawn at a point. None without a margin above zero: a figure
+    /// that nothing bounds is missing data, not still ground.
+    fn measured(&self, x: usize, y: usize) -> Option<f64> {
+        let margin = match self.measure() {
+            Layer::Velocity => Layer::VelocityCi95,
+            _ => Layer::Sigma,
+        };
+        self.value(margin, x, y).filter(|&m| m > 0.0)?;
+        self.value(self.measure(), x, y)
+    }
+
     /// Largest absolute value drawn among coherent pixels.
     pub fn range_mm(&self) -> f64 {
         let mut max = 0.0_f64;
         for y in 0..self.height {
             for x in 0..self.width {
                 if self.trusted(x, y)
-                    && let Some(v) = self.value(self.measure(), x, y)
+                    && let Some(v) = self.measured(x, y)
                 {
                     max = max.max(v.abs());
                 }
@@ -146,9 +157,7 @@ impl Grid {
                     Mode::Rings => self
                         .value(Layer::Phase, x, y)
                         .map(|p| cyclic(-p / std::f64::consts::PI)),
-                    Mode::Millimetres => self
-                        .value(self.measure(), x, y)
-                        .map(|v| diverging(v / range)),
+                    Mode::Millimetres => self.measured(x, y).map(|v| diverging(v / range)),
                     Mode::Relief => None,
                 };
                 let rgb = match colour {
@@ -185,7 +194,29 @@ mod tests {
         g.layers[Layer::Los as usize] = encode(Layer::Los, &[-20.0, 0.0, 10.0]);
         g.layers[Layer::Coherence as usize] = encode(Layer::Coherence, &[coherence; 3]);
         g.layers[Layer::Height as usize] = encode(Layer::Height, &[500.0; 3]);
+        g.layers[Layer::Sigma as usize] = encode(Layer::Sigma, &[1.0; 3]);
         g
+    }
+
+    #[test]
+    fn a_value_without_a_margin_is_hatched_not_still() {
+        let mut g = flat(0.9);
+        g.width = 18;
+        g.layers[Layer::Los as usize] = encode(Layer::Los, &[0.0; 18]);
+        g.layers[Layer::Coherence as usize] = encode(Layer::Coherence, &[0.9; 18]);
+        g.layers[Layer::Height as usize] = encode(Layer::Height, &[500.0; 18]);
+        let greys = |g: &Grid| {
+            g.render(Mode::Millimetres)
+                .chunks(4)
+                .filter(|p| p[0] == p[1] && p[1] == p[2])
+                .count()
+        };
+        g.layers[Layer::Sigma as usize] = encode(Layer::Sigma, &[1.0; 18]);
+        assert_eq!(greys(&g), 0);
+        for none in [0.0, f32::NAN, f32::INFINITY] {
+            g.layers[Layer::Sigma as usize] = encode(Layer::Sigma, &[none; 18]);
+            assert_eq!(greys(&g), 18, "{none}");
+        }
     }
 
     #[test]
