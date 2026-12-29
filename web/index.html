@@ -16,10 +16,9 @@
     <main>
       <section class="intro">
         <h1 data-t="question">¿Se está moviendo el suelo?</h1>
-        <p data-t="lead"></p>
+        <p id="lead" data-t="lead"></p>
         <p id="synthetic" class="warning" data-t="synthetic">Esto es un ejemplo inventado por un programa. No es ningún lugar real.</p>
-        <p id="limits" data-t="limits">No predice derrumbes ni dice si tu casa es segura: que aquí no se vea movimiento no significa estar a salvo.</p>
-        <p id="no-alarm" data-t="noAlarm">Esto no avisa un derrumbe repentino.</p>
+        <p id="limits" data-t="limits">No predice derrumbes ni avisa un derrumbe repentino, y no dice si tu casa es segura: que aquí no se vea movimiento no significa estar a salvo.</p>
         <p id="sudden" data-t="sudden">Un hundimiento brusco entre dos pasadas puede verse como suelo quieto, mucho más chico de lo que fue, o hasta como si hubiera subido. Tener más fechas no lo arregla.</p>
         <p id="sudden-example" data-t="suddenExample">Ejemplo, en una simulación: un hundimiento de 6,7 cm se vio como 1,1 cm (medidos en diagonal, hacia el satélite). Si ves grietas nuevas, créele a las grietas y no a este mapa.</p>
         <p id="unvalidated" data-t="unvalidated">Método sin validar: todavía no se ha comparado con GPS ni lo ha revisado un geólogo.</p>
@@ -32,15 +31,17 @@
       </section>
 
       <figure>
-        <div id="examples" class="modes examples" role="group">
-          <button id="example-demo" type="button" data-t="pairExample">Dos fechas</button>
-          <button id="example-series" type="button" data-t="seriesExample">Un año</button>
+        <div class="toolbar">
+          <div id="examples" class="modes examples" role="group">
+            <button id="example-demo" type="button" data-t="pairExample">Dos fechas</button>
+            <button id="example-series" type="button" data-t="seriesExample">Un año</button>
+          </div>
+          <div id="view" class="modes" role="group">
+            <button id="mode-rings" type="button" data-t="rings">Anillos</button>
+            <button id="mode-mm" type="button" data-t="mm">Milímetros</button>
+          </div>
         </div>
         <figcaption id="title"></figcaption>
-        <div id="view" class="modes" role="group">
-          <button id="mode-rings" type="button" data-t="rings">Anillos</button>
-          <button id="mode-mm" type="button" data-t="mm">Milímetros</button>
-        </div>
         <div class="frame">
           <canvas id="relief" width="400" height="400" aria-hidden="true"></canvas>
           <canvas id="map" width="400" height="400" tabindex="0" role="application"></canvas>
