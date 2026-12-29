@@ -17,7 +17,7 @@ test("the yearly margin is only quoted with the condition it was tested under", 
 const rust = (path) => readFileSync(new URL(`../../crates/timeseries/${path}`, import.meta.url), "utf8");
 
 test("the page gives up on a rate at the same span as the library", () => {
-  const main = readFileSync(new URL("../src/main.ts", import.meta.url), "utf8");
+  const main = readFileSync(new URL("../src/sentences.ts", import.meta.url), "utf8");
   assert.equal(main.match(/const MIN_RATE_DAYS = (\d+);/)[1], rust("src/lib.rs").match(/const MIN_RATE_DAYS: f64 = (\d+)\.0;/)[1]);
 });
 

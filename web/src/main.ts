@@ -1,11 +1,9 @@
-import { between, curve } from "./curve";
+import { curve } from "./curve";
 import { firstLang, keepLang } from "./lang";
 import "./style.css";
 import type { Lang, Manifest, Mode, Reading, Request, Response } from "./scene";
+import { compare, MIN_COHERENCE, number, readingText, ringMm } from "./sentences";
 import { TEXT } from "./text";
-
-/** Coherence below this is noise; same threshold as the renderer. */
-const MIN_COHERENCE = 0.3;
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = el<HTMLCanvasElement>("map");
@@ -25,45 +23,6 @@ let point: { x: number; y: number } | undefined;
 let reading: Reading | undefined;
 let failed: "failed" | "refused" | undefined;
 
-const number = (v: number, digits = 0) =>
-  v.toLocaleString(lang === "es" ? "es-CL" : "en", { maximumFractionDigits: digits, minimumFractionDigits: digits });
-
-/** Movement towards or away from the satellite that makes one full ring. */
-const ringMm = () => number(((manifest?.wavelength_m ?? 0) * 1000) / 2, 1);
-
-/** A margin as said: whole millimetres, never zero, which would claim certainty. */
-const atLeastOne = (margin: number) => Math.max(1, Math.ceil(margin));
-
-function readingText(r: Reading): string {
-  const t = TEXT[lang];
-  if (!Number.isFinite(r.height)) return t.outside;
-  if (!(r.coherence >= MIN_COHERENCE)) return t.noise;
-  if (manifest?.version === 2) return rateText(r);
-  if (manifest && !manifest.layers.los) return t.ringsOnly(ringMm());
-  if (!Number.isFinite(r.los) || !Number.isFinite(r.sigma)) return t.noValue;
-  const bound = atLeastOne(2 * r.sigma);
-  const margin = number(bound);
-  if (Math.abs(r.los) < bound) return t.still(margin);
-  return (r.los > 0 ? t.toward : t.away)(number(Math.abs(r.los)), margin);
-}
-
-/** Same as `MIN_RATE_DAYS` in the Rust crate: a shorter history gets no rate. */
-const MIN_RATE_DAYS = 360;
-
-/** The rate of a series, whose margin is already an interval. */
-function rateText(r: Reading): string {
-  const t = TEXT[lang];
-  if (!Number.isFinite(r.velocity) || !Number.isFinite(r.ci95)) {
-    const dated = (manifest?.days ?? []).filter((_, i) => Number.isFinite(r.series?.[i]));
-    const short = dated.length > 0 && dated[dated.length - 1]! - dated[0]! < MIN_RATE_DAYS;
-    return short ? t.noRateShort : t.noRate;
-  }
-  const bound = atLeastOne(r.ci95);
-  const margin = number(bound);
-  if (Math.abs(r.velocity) < bound) return t.stillRate(margin);
-  return (r.velocity > 0 ? t.towardRate : t.awayRate)(number(Math.abs(r.velocity)), margin);
-}
-
 function plot(): void {
   const { days, sigma_date: floor } = manifest ?? {};
   const series = reading?.series;
@@ -73,40 +32,27 @@ function plot(): void {
   const c = curve(days, series, floor, 300, 120);
   el("history-line").setAttribute("d", c.line);
   el("history-band").setAttribute("d", c.band);
-  el("history-top").textContent = TEXT[lang].nearer(number(c.limit));
-  el("history-bottom").textContent = TEXT[lang].farther(number(c.limit));
-  el("history-end").textContent = TEXT[lang].day(number(days[days.length - 1]!));
-  compare(series, days, floor);
+  el("history-top").textContent = TEXT[lang].nearer(number(lang, c.limit));
+  el("history-bottom").textContent = TEXT[lang].farther(number(lang, c.limit));
+  el("history-end").textContent = TEXT[lang].day(number(lang, days[days.length - 1]!));
+  showSpan(series, days, floor);
 }
 
 const from = el<HTMLInputElement>("from");
 const to = el<HTMLInputElement>("to");
 
 /** Says in words what moved between the two chosen dates, and marks them. */
-function compare(series: number[], days: number[], floor: number[]): void {
+function showSpan(series: number[], days: number[], floor: number[]): void {
   const t = TEXT[lang];
   const [a, b] = [Number(from.value), Number(to.value)].sort((x, y) => x - y) as [number, number];
   for (const input of [from, to]) {
-    const day = t.dayName(number(days[Number(input.value)]!));
+    const day = t.dayName(number(lang, days[Number(input.value)]!));
     input.setAttribute("aria-valuetext", day);
     el(`${input.id}-day`).textContent = day;
   }
   const span = days[days.length - 1]! - days[0]!;
   el("history-marks").setAttribute("d", [a, b].map((i) => `M${((days[i]! - days[0]!) / span) * 300} 0V120`).join(""));
-  const names = [number(days[a]!), number(days[b]!)] as const;
-  const got = between(series, floor, a, b);
-  let text: string;
-  if (a === b) text = t.spanSame;
-  else if (!got) text = t.spanUnknown(...names);
-  else {
-    const margin = number(Math.ceil(got.margin));
-    text =
-      // Against the margin as printed, so the sentence never contradicts itself.
-      Math.abs(got.moved) < Math.ceil(got.margin)
-        ? t.spanStill(...names, margin)
-        : (got.moved > 0 ? t.spanToward : t.spanAway)(...names, number(Math.abs(got.moved)), margin);
-  }
-  el("moved").textContent = text;
+  el("moved").textContent = compare(lang, days, series, floor, a, b);
 }
 
 function paint(): void {
@@ -122,7 +68,7 @@ function paint(): void {
   for (const m of ["rings", "mm"] as const) el(`mode-${m}`).setAttribute("aria-pressed", String(m === mode));
 
   el("status").textContent = failed ? t[failed] : manifest ? "" : t.loading;
-  el("reading").textContent = reading ? readingText(reading) : t.tap;
+  el("reading").textContent = reading ? readingText(lang, manifest, reading) : t.tap;
   const isSeries = manifest?.version === 2;
   el("margin-note").hidden = !reading || !(manifest?.layers.los || isSeries);
   el("margin-note").textContent = isSeries ? t.rateMarginNote : t.marginNote;
@@ -146,14 +92,14 @@ function paint(): void {
   }
   el("synthetic").hidden = manifest.kind !== "synthetic";
   // A scene with rings alone has no measured margin to quote.
-  const margin = Number.isFinite(marginMm) ? number(Math.ceil(marginMm)) : undefined;
+  const margin = Number.isFinite(marginMm) ? number(lang, Math.ceil(marginMm)) : undefined;
   el("key").textContent = isSeries
     ? margin === undefined
       ? t.noRateKey
-      : t.rateKey(number(rangeMm), margin)
+      : t.rateKey(number(lang, rangeMm), margin)
     : mode === "rings"
-      ? t.ringsKey(ringMm(), margin)
-      : t.mmKey(number(rangeMm), margin);
+      ? t.ringsKey(ringMm(lang, manifest), margin)
+      : t.mmKey(number(lang, rangeMm), margin);
   el("key-order").hidden = isSeries || mode !== "rings";
   el("when").textContent = manifest.dates.length
     ? manifest.dates.map((d) => `${d.slice(0, 16).replace("T", " ")} UTC`).join(" → ")
@@ -168,7 +114,7 @@ function paint(): void {
   const length = decade * ([5, 2, 1].find((k) => k * decade <= span / 4) ?? 1);
   el("scale").hidden = false;
   el("scale-bar").style.width = `${(length / span) * 100}%`;
-  el("scale-label").textContent = length >= 1000 ? `${number(length / 1000)} km` : `${number(length)} m`;
+  el("scale-label").textContent = length >= 1000 ? `${number(lang, length / 1000)} km` : `${number(lang, length)} m`;
 }
 
 function select(x: number, y: number): void {
