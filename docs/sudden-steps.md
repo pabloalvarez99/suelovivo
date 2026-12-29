@@ -133,7 +133,7 @@ the disc holds 311 pixels). It says that something changed, not how much.
 
 Two limits. A block with a sharp edge and a whole number of cycles has, away
 from the edge itself, the phase of still ground, so this loses nothing there;
-that case was argued, not simulated. And real images lose coherence for many
+simulated below: no scene warned. And real images lose coherence for many
 other reasons (vegetation, snow, water, works), none of them simulated: false
 alarms will be far more common than here.
 
@@ -159,3 +159,39 @@ scene, and a disc warns with 4 low pixels.
   80 % of scenes and every cause that is not sinking in at most 10 %. Otherwise
   it may only say: "here the signal changed; it can be vegetation, rain or
   works; look at the place".
+
+### Results against other causes
+
+`cargo run --release -p suelovivo-timeseries --example other_causes -- 8`,
+simulated SAR.
+
+| cause | sinking | scenes that warn |
+|---|---|---|
+| nothing | no | 0/8 |
+| vegetation, radius 150 m, likeness 0.7 | no | 8/8 |
+| vegetation, radius 150 m, likeness 0.4 | no | 8/8 |
+| vegetation, radius 600 m, likeness 0.7 | no | 8/8 |
+| vegetation, radius 600 m, likeness 0.4 | no | 8/8 |
+| rain everywhere | no | 0/8 |
+| rain cell, radius 600 m | no | 8/8 |
+| works, 150 m square | no | 8/8 |
+| sharp block sinking 0.25 cycles | yes | 8/8 |
+| sharp block sinking 0.5 cycles | yes | 8/8 |
+| sharp block sinking 1 cycles | yes | 0/8 |
+| sharp block sinking 2 cycles | yes | 0/8 |
+| bowl of 1 cycles | yes | 8/8 |
+| bowl of 1 cycles under rain | yes | 4/8 |
+| bowl of 1 cycles in vegetation | yes | 8/8 |
+| bowl of 2 cycles | yes | 8/8 |
+| bowl of 2 cycles under rain | yes | 8/8 |
+| bowl of 2 cycles in vegetation | yes | 8/8 |
+
+**It does not tell causes apart.** Vegetation, a rain cell and works warned in
+every scene, as sinking did; the criterion fails by far. A warning is to be
+read only as "the signal changed here".
+
+It also misses: a sharp block of one or two whole cycles never warned, and rain
+over the whole scene hid a one-cycle bowl in half of them. No warning is not
+evidence that nothing moved. The wording shown should therefore keep the ground
+among the possible causes: a list of only vegetation, rain and works would let
+a reader rule out movement.
