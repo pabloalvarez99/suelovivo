@@ -95,6 +95,22 @@ impl Grid {
         max
     }
 
+    /// Widest 2 sigma margin among coherent pixels, mm: no value on the map
+    /// is less certain than this. NaN if the scene carries no margin.
+    pub fn margin_mm(&self) -> f64 {
+        let mut max = f64::NAN;
+        for y in 0..self.height {
+            for x in 0..self.width {
+                if self.trusted(x, y)
+                    && let Some(s) = self.value(Layer::Sigma, x, y)
+                {
+                    max = max.max(2.0 * s);
+                }
+            }
+        }
+        max
+    }
+
     fn trusted(&self, x: usize, y: usize) -> bool {
         self.value(Layer::Coherence, x, y)
             .is_some_and(|c| c >= MIN_COHERENCE)
@@ -162,6 +178,7 @@ mod tests {
             assert!(px[0] == px[1] && px[1] == px[2]);
         }
         assert_eq!(g.range_mm(), 0.0);
+        assert!(g.margin_mm().is_nan());
     }
 
     #[test]

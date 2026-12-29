@@ -7,6 +7,7 @@ interface Exports {
   layer_buffer(index: number): number;
   render(mode: number): number;
   range_mm(): number;
+  margin_mm(): number;
   value(index: number, x: number, y: number): number;
 }
 
@@ -51,7 +52,7 @@ async function load(url: string): Promise<boolean> {
       new Uint8Array(wasm.memory.buffer, pointer, expected).set(new Uint8Array(data));
     }),
   );
-  send({ type: "scene", manifest, rangeMm: wasm.range_mm() });
+  send({ type: "scene", manifest, rangeMm: wasm.range_mm(), marginMm: wasm.margin_mm() });
   return true;
 }
 
