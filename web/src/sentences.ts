@@ -21,13 +21,15 @@ export const number = (lang: Lang, v: number, digits = 0) =>
 /** Movement towards or away from the satellite that makes one full ring. */
 export const ringMm = (lang: Lang, manifest: Manifest | undefined) => number(lang, ((manifest?.wavelength_m ?? 0) * 1000) / 2, 1);
 
+/** Whether a movement exceeds its margin as stored and as printed; render.rs draws by the same rule. */
+export const stands = (moved: number, margin: number) => Math.abs(moved) > margin && Math.round(Math.abs(moved)) > Math.ceil(margin);
+
 /** A movement beside its margin, both as printed, and whether it may be said. */
 function weigh(lang: Lang, moved: number, margin: number) {
-  const bound = Math.ceil(margin);
   return {
     mm: number(lang, Math.abs(moved)),
-    margin: number(lang, bound),
-    said: Math.abs(moved) > margin && Math.round(Math.abs(moved)) > bound,
+    margin: number(lang, Math.ceil(margin)),
+    said: stands(moved, margin),
   };
 }
 
@@ -58,7 +60,10 @@ function rateText(lang: Lang, manifest: Manifest, r: Reading): string {
   return (r.velocity > 0 ? t.towardRate : t.awayRate)(got.mm, got.margin);
 }
 
-/** What moved at a point from date `a` to date `b`, in words. */
+/**
+ * The difference at a point between dates `a` and `b`, in words. Its margin is
+ * only a lower bound, so no direction of movement is ever claimed.
+ */
 export function compare(lang: Lang, days: number[], series: number[], floor: number[], a: number, b: number): string {
   const t = TEXT[lang];
   if (a === b) return t.spanSame;
@@ -67,5 +72,20 @@ export function compare(lang: Lang, days: number[], series: number[], floor: num
   if (!got || !(got.margin > 0)) return t.spanUnknown(...names);
   const said = weigh(lang, got.moved, got.margin);
   if (!said.said) return t.spanStill(...names, said.margin);
-  return (got.moved > 0 ? t.spanToward : t.spanAway)(...names, said.mm, said.margin);
+  return t.spanDiff(...names, said.mm, said.margin);
+}
+
+/**
+ * The legend of the map. `painted` is the millimetre view, whose colours claim
+ * a direction; the rings are the raw phase. A margin of zero is no measurement.
+ */
+export function legend(lang: Lang, manifest: Manifest, painted: boolean, isSeries: boolean, rangeMm: number, marginMm: number) {
+  const t = TEXT[lang];
+  const margin = marginMm > 0 ? number(lang, Math.ceil(marginMm)) : undefined;
+  // Rings are drawn also in a scene that carries no margin at all (NaN).
+  if (painted ? margin === undefined : marginMm <= 0) return { text: isSeries ? t.noRateKey : t.noKey, bar: false, faint: false };
+  if (!painted) return { text: t.ringsKey(ringMm(lang, manifest), margin), bar: true, faint: false };
+  if (!(rangeMm > 0)) return { text: t.noneStands, bar: false, faint: true };
+  const range = number(lang, rangeMm);
+  return { text: isSeries ? t.rateKey(range, margin!) : t.mmKey(range, margin), bar: true, faint: true };
 }

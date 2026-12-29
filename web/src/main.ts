@@ -2,7 +2,7 @@ import { curve } from "./curve";
 import { firstLang, keepLang } from "./lang";
 import "./style.css";
 import type { Lang, Manifest, Mode, Reading, Request, Response } from "./scene";
-import { compare, MIN_COHERENCE, number, readingText, ringMm } from "./sentences";
+import { compare, legend, MIN_COHERENCE, number, readingText } from "./sentences";
 import { TEXT } from "./text";
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -92,15 +92,11 @@ function paint(): void {
   }
   el("synthetic").hidden = manifest.kind !== "synthetic";
   // A scene with rings alone has no measured margin to quote.
-  const margin = Number.isFinite(marginMm) ? number(lang, Math.ceil(marginMm)) : undefined;
-  el("key").textContent = isSeries
-    ? margin === undefined
-      ? t.noRateKey
-      : t.rateKey(number(lang, rangeMm), margin)
-    : mode === "rings"
-      ? t.ringsKey(ringMm(lang, manifest), margin)
-      : t.mmKey(number(lang, rangeMm), margin);
-  el("key-order").hidden = isSeries || mode !== "rings";
+  const key = legend(lang, manifest, isSeries || mode === "mm", isSeries, rangeMm, marginMm);
+  el("key").textContent = key.text;
+  document.querySelector<HTMLElement>("#legend .bar")!.hidden = !key.bar;
+  el("faint-key").hidden = !key.faint;
+  el("key-order").hidden = isSeries || mode !== "rings" || !key.bar;
   el("when").textContent = manifest.dates.length
     ? manifest.dates.map((d) => `${d.slice(0, 16).replace("T", " ")} UTC`).join(" → ")
     : t.noDates;

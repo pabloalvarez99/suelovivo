@@ -2,7 +2,7 @@
 // reading is never said as stillness.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compare, readingText } from "../src/sentences.ts";
+import { compare, legend, readingText } from "../src/sentences.ts";
 import { TEXT } from "../src/text.ts";
 
 const sentences = (lang, manifest) => (reading) => readingText(lang, manifest, reading);
@@ -78,4 +78,33 @@ test("a series without a rate says months are missing only under a year of histo
 
 test("a series: the rate said is never below the margin said", () => {
   check(2, Math.ceil, (velocity, ci95) => ({ velocity, ci95 }));
+});
+
+test("between two dates the margin is a lower bound, so no direction is claimed", () => {
+  for (const [lang, atLeast, direction] of [["es", "al menos ±", /se acercó|se alejó/], ["en", "at least ±", /closer|away/]]) {
+    // 6 mm over a floor of 5: the full margin could be 6 or more.
+    for (const moved of [6, -6, 2]) {
+      const text = compare(lang, [0, 12, 24], [0, 0, moved], [0, 1.6, 1.6], 0, 2);
+      const floor = compare(lang, [0, 12, 24], [0, 0, moved], [0, 1.6, 1.6], 1, 2);
+      for (const said of [text, floor]) {
+        assert.ok(said.includes(atLeast), said);
+        assert.doesNotMatch(said, direction);
+      }
+    }
+  }
+});
+
+test("a legend whose margin is zero says there is no measurement and explains no colour", () => {
+  const manifest = { version: 2, layers: {}, wavelength_m: 0.0555 };
+  for (const lang of ["es", "en"]) {
+    const t = TEXT[lang];
+    for (const margin of [0, -1]) {
+      for (const [painted, isSeries, text] of [[true, true, t.noRateKey], [true, false, t.noKey], [false, false, t.noKey]]) {
+        assert.deepEqual(legend(lang, manifest, painted, isSeries, 40, margin), { text, bar: false, faint: false });
+      }
+    }
+    assert.equal(legend(lang, manifest, true, true, 40, Number.NaN).text, t.noRateKey);
+    assert.equal(legend(lang, manifest, true, true, 0, 6).text, t.noneStands);
+    assert.equal(legend(lang, manifest, true, true, 40, 6).text, t.rateKey("40", "6"));
+  }
 });

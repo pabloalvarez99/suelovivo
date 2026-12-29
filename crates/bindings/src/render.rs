@@ -58,6 +58,13 @@ pub fn cyclic(t: f64) -> [f64; 3] {
 
 /// Period of the hatching over unknown ground, pixels.
 const HATCH: usize = 9;
+const DOTS: usize = 6;
+
+/// Whether a movement exceeds its margin as stored and in the whole millimetres
+/// the page prints; `stands` in web/src/sentences.ts is the same rule.
+fn stands(moved: f64, margin: f64) -> bool {
+    moved.abs() > margin && moved.abs().round() > margin.ceil()
+}
 
 impl Grid {
     pub fn value(&self, layer: Layer, x: usize, y: usize) -> Option<f64> {
@@ -92,24 +99,26 @@ impl Grid {
         }
     }
 
-    /// The value drawn at a point. None without a margin above zero: a figure
-    /// that nothing bounds is missing data, not still ground.
-    fn measured(&self, x: usize, y: usize) -> Option<f64> {
-        let margin = match self.measure() {
-            Layer::Velocity => Layer::VelocityCi95,
-            _ => Layer::Sigma,
+    /// The value at a point and its 95 % margin. None without a margin above
+    /// zero: a figure that nothing bounds is missing data, not still ground.
+    fn measured(&self, x: usize, y: usize) -> Option<(f64, f64)> {
+        // A rate comes with its interval; a displacement with one sigma.
+        let (layer, factor) = match self.measure() {
+            Layer::Velocity => (Layer::VelocityCi95, 1.0),
+            _ => (Layer::Sigma, 2.0),
         };
-        self.value(margin, x, y).filter(|&m| m > 0.0)?;
-        self.value(self.measure(), x, y)
+        let margin = self.value(layer, x, y).filter(|&m| m > 0.0)?;
+        Some((self.value(self.measure(), x, y)?, factor * margin))
     }
 
-    /// Largest absolute value drawn among coherent pixels.
+    /// Largest absolute value coloured among coherent pixels.
     pub fn range_mm(&self) -> f64 {
         let mut max = 0.0_f64;
         for y in 0..self.height {
             for x in 0..self.width {
                 if self.trusted(x, y)
-                    && let Some(v) = self.measured(x, y)
+                    && let Some((v, margin)) = self.measured(x, y)
+                    && stands(v, margin)
                 {
                     max = max.max(v.abs());
                 }
@@ -157,11 +166,23 @@ impl Grid {
                     Mode::Rings => self
                         .value(Layer::Phase, x, y)
                         .map(|p| cyclic(-p / std::f64::consts::PI)),
-                    Mode::Millimetres => self.measured(x, y).map(|v| diverging(v / range)),
+                    Mode::Millimetres => self
+                        .measured(x, y)
+                        .filter(|&(v, margin)| stands(v, margin))
+                        .map(|(v, _)| diverging(v / range)),
                     Mode::Relief => None,
                 };
                 let rgb = match colour {
                     Some(c) if self.trusted(x, y) => c.map(|v| v * (0.55 + 0.5 * light)),
+                    // Measured but within its margin: dotted, neither a
+                    // direction nor the hatching of no measurement.
+                    _ if mode == Mode::Millimetres
+                        && self.trusted(x, y)
+                        && self.measured(x, y).is_some() =>
+                    {
+                        let dot = x % DOTS < 2 && y % DOTS < 2;
+                        [(190.0 + 60.0 * light) * if dot { 0.4 } else { 1.0 }; 3]
+                    }
                     // Unknown is hatched, so that it cannot pass for still.
                     // The relief alone claims nothing and stays plain.
                     _ => {
@@ -202,7 +223,7 @@ mod tests {
     fn a_value_without_a_margin_is_hatched_not_still() {
         let mut g = flat(0.9);
         g.width = 18;
-        g.layers[Layer::Los as usize] = encode(Layer::Los, &[0.0; 18]);
+        g.layers[Layer::Los as usize] = encode(Layer::Los, &[10.0; 18]);
         g.layers[Layer::Coherence as usize] = encode(Layer::Coherence, &[0.9; 18]);
         g.layers[Layer::Height as usize] = encode(Layer::Height, &[500.0; 18]);
         let greys = |g: &Grid| {
@@ -263,6 +284,33 @@ mod tests {
         assert_eq!(greys(Mode::Millimetres).len(), 2);
         assert_eq!(greys(Mode::Rings).len(), 2);
         assert_eq!(greys(Mode::Relief).len(), 1);
+    }
+
+    #[test]
+    fn only_what_exceeds_its_margin_is_coloured() {
+        const SIDE: usize = 18;
+        // Margin of 4.9 mm, printed as 5: 5.4 prints as 5 and does not stand.
+        let draw = |velocity: f32, ci95: f32| {
+            let mut g = flat(0.9);
+            (g.width, g.height) = (SIDE, SIDE);
+            let n = SIDE * SIDE;
+            g.layers[Layer::Velocity as usize] = encode(Layer::Velocity, &vec![velocity; n]);
+            g.layers[Layer::VelocityCi95 as usize] = encode(Layer::VelocityCi95, &vec![ci95; n]);
+            g.layers[Layer::Coherence as usize] = encode(Layer::Coherence, &vec![0.9; n]);
+            g.layers[Layer::Height as usize] = encode(Layer::Height, &vec![500.0; n]);
+            g.render(Mode::Millimetres)
+        };
+        let coloured = |px: &[u8]| px.chunks(4).any(|p| p[0] != p[1] || p[1] != p[2]);
+        let unmeasured = draw(0.0, f32::NAN);
+        for v in [0.0, 3.0, -3.0, 4.9, 5.4, -5.4] {
+            let faint = draw(v, 4.9);
+            assert!(!coloured(&faint), "{v} is coloured");
+            assert_ne!(faint, unmeasured, "{v} looks like no measurement");
+        }
+        for v in [5.6, -5.6, 20.0] {
+            assert!(coloured(&draw(v, 4.9)), "{v} is not coloured");
+        }
+        assert!(!coloured(&unmeasured));
     }
 
     #[test]
