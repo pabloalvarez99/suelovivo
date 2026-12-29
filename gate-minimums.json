@@ -1,0 +1,22 @@
+{
+  "rust:suelovivo-bindings": 9,
+  "rust:suelovivo-gps": 7,
+  "rust:suelovivo-illapel": 2,
+  "rust:suelovivo-interferometry": 16,
+  "rust:suelovivo-sar": 17,
+  "rust:suelovivo-synth": 16,
+  "rust:suelovivo-timeseries": 18,
+  "rust:suelovivo-types": 2,
+  "rust:suelovivo-unwrap": 10,
+  "rust:terreno-cog": 6,
+  "rust:terreno-height": 4,
+  "rust:terreno-tiles": 3,
+  "chain-release": 1,
+  "wasm-build": 1,
+  "licences": 1,
+  "determinism/native, 1 core": 1,
+  "determinism/native, 3 cores": 1,
+  "determinism/wasm32": 1,
+  "web": 13,
+  "web-browser": 14
+}

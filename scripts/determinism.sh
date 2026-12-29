@@ -13,6 +13,8 @@ echo "native, all cores: $reference"
 check() {
   echo "$1: $2"
   [ "$2" = "$reference" ] || { echo "differs from the native run" >&2; exit 1; }
+  # For the gate: this comparison was made and agreed.
+  if [ -n "${GATE_REPORT:-}" ]; then printf 'determinism/%s\t1\n' "$1" >> "$GATE_REPORT"; fi
 }
 if command -v taskset >/dev/null; then
   allowed=$(taskset -cp $$ | sed 's/.*: //')

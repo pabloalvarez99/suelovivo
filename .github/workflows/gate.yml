@@ -1,0 +1,78 @@
+name: gate
+on:
+  push:
+    branches: [main, 'cola/**']
+  pull_request:
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: 0
+jobs:
+  # The parts of ci.sh, side by side; none waits for another.
+  ci:
+    name: ${{ matrix.id }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: rust, part: rust, cache: rust }
+          - { id: radar, part: radar, cache: radar }
+          - { id: illapel, part: illapel, cache: illapel }
+          - { id: determinism, part: determinism, cache: determinism }
+          - { id: web, part: web, cache: web }
+          - { id: browser, part: browser, cache: web }
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      # The version, components and target come from rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-${{ matrix.cache }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}
+      # The browser checks need it; fail here rather than halfway through.
+      - run: |
+          google-chrome --version
+          echo "CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
+      - run: ./ci.sh ${{ matrix.part }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: gate-report-${{ matrix.id }}
+          path: target/gate-report.txt
+          if-no-files-found: error
+  # The one check main asks for. It always runs: on GitHub a skipped check counts as green.
+  gate:
+    if: ${{ always() }}
+    needs: [ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: ./scripts/gate.py jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: gate-report-*
+          path: reports
+      - run: cat reports/*/gate-report.txt > reports/all.txt && ./scripts/gate.py check
+        env:
+          GATE_REPORT: reports/all.txt
+      # The gate's own code is a copy of abrigo's at the commit written in scripts/gate-source;
+      # taking a newer one is a change to that line. No answer from the network is red, not a skip.
+      - run: |
+          sha=$(cat scripts/gate-source)
+          [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "::error::scripts/gate-source must hold one full commit SHA of abrigo"; exit 1; }
+          for file in scripts/gate.py scripts/test_gate.py web/scripts/gate.mjs; do
+            [ "$file" = web/scripts/gate.mjs ] && [ ! -f "$file" ] && continue
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/original" "https://raw.githubusercontent.com/pabloalvarez99/abrigo/$sha/$file" ||
+              { echo "::error::could not fetch $file of abrigo $sha, so it cannot be compared"; exit 1; }
+            cmp "$RUNNER_TEMP/original" "$file" || { echo "::error::$file differs from abrigo $sha"; exit 1; }
+          done
