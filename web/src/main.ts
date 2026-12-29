@@ -89,7 +89,8 @@ function compare(series: number[], days: number[], floor: number[]): void {
   else {
     const margin = number(Math.ceil(got.margin));
     text =
-      Math.abs(got.moved) < got.margin
+      // Against the margin as printed, so the sentence never contradicts itself.
+      Math.abs(got.moved) < Math.ceil(got.margin)
         ? t.spanStill(...names, margin)
         : (got.moved > 0 ? t.spanToward : t.spanAway)(...names, number(Math.abs(got.moved)), margin);
   }
@@ -194,6 +195,7 @@ worker.addEventListener("message", (event: MessageEvent<Response>) => {
     put(canvas, message);
     // The relief is already there: now the pattern appears over it, once.
     canvas.classList.add("born");
+    keepOffline();
   } else if (message.type === "reading") {
     reading = message.reading;
     paint();
@@ -264,7 +266,11 @@ el("lang").addEventListener("click", () => {
 });
 
 openExample("demo");
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
+let keeping = false;
+/** Saves everything for use offline, once the first map no longer needs the line. */
+function keepOffline(): void {
+  if (keeping || !import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+  keeping = true;
   // Blocked storage refuses the worker: the page works, only not offline.
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
