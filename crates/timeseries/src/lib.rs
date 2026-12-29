@@ -39,12 +39,19 @@ pub struct PixelSeries {
     /// One value per date, m. NaN for dates no usable interferogram ties to the
     /// first one.
     pub displacement: Vec<f64>,
-    /// Least-squares linear rate, m/year.
+    /// Dates that have a value, the first one included.
+    pub dates: usize,
+    /// Least-squares linear rate, m/year. NaN with fewer than three dates:
+    /// two make a difference, not a trend.
     pub velocity: f64,
     /// One standard error of the rate, m/year, from the scatter of the series
-    /// about the line. NaN with fewer than three dates. Atmosphere that is
-    /// correlated in time, and errors in the reference area, are not in it.
+    /// about the line. Atmosphere that is correlated in time, and errors in the
+    /// reference area, are not in it.
     pub velocity_sigma: f64,
+    /// Half width of the 95 % interval of the rate, m/year: the standard error
+    /// times Student's t for `dates - 2` degrees of freedom. This is the figure
+    /// to show; with few dates it is far wider than two standard errors.
+    pub velocity_ci95: f64,
     /// RMS disagreement between the interferograms and the series, m.
     pub misfit: f64,
 }
@@ -148,15 +155,38 @@ impl Network {
                 None => f64::NAN,
             })
             .collect();
-        let (velocity, velocity_sigma) = rate(&self.days, &displacement);
+        let dates = displacement.iter().filter(|v| v.is_finite()).count();
+        let (mut velocity, velocity_sigma) = rate(&self.days, &displacement);
+        let velocity_ci95 = if dates < 3 {
+            velocity = f64::NAN;
+            f64::NAN
+        } else {
+            velocity_sigma * student95(dates - 2)
+        };
         let misfit = (residuals.iter().map(|r| r * r).sum::<f64>() / used.len() as f64).sqrt();
         Some(PixelSeries {
             displacement,
+            dates,
             velocity,
             velocity_sigma,
+            velocity_ci95,
             misfit,
         })
     }
+}
+
+/// Two-sided 95 % point of Student's t: tabulated up to 10 degrees of freedom,
+/// then the Cornish-Fisher expansion of the normal value.
+fn student95(freedom: usize) -> f64 {
+    const TABLE: [f64; 10] = [
+        12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228,
+    ];
+    if let Some(&t) = TABLE.get(freedom - 1) {
+        return t;
+    }
+    let (z, n) = (1.959_964_f64, freedom as f64);
+    let (z3, z5) = (z * z * z, z * z * z * z * z);
+    z + (z3 + z) / (4.0 * n) + (5.0 * z5 + 16.0 * z3 + 3.0 * z) / (96.0 * n * n)
 }
 
 /// Slope per year and its standard error, over the finite values.
@@ -195,6 +225,9 @@ pub struct Series {
     /// m/year.
     pub velocity: Raster<f32>,
     pub velocity_sigma: Raster<f32>,
+    pub velocity_ci95: Raster<f32>,
+    /// Dates behind each pixel; 0 where nothing could be solved.
+    pub dates: Raster<u32>,
     pub misfit: Raster<f32>,
 }
 
@@ -224,6 +257,8 @@ pub fn invert_stack(
         displacement: network.days.iter().map(|_| blank()).collect(),
         velocity: blank(),
         velocity_sigma: blank(),
+        velocity_ci95: blank(),
+        dates: Raster::new(width, height),
         misfit: blank(),
     };
     for k in 0..width * height {
@@ -240,6 +275,8 @@ pub fn invert_stack(
         }
         out.velocity.data[k] = pixel.velocity as f32;
         out.velocity_sigma.data[k] = pixel.velocity_sigma as f32;
+        out.velocity_ci95.data[k] = pixel.velocity_ci95 as f32;
+        out.dates.data[k] = pixel.dates as u32;
         out.misfit.data[k] = pixel.misfit as f32;
     }
     out

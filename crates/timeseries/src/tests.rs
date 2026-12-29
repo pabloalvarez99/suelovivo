@@ -17,6 +17,22 @@ fn network(dates: usize) -> Network {
     }
 }
 
+/// Roughly normal numbers of unit variance, reproducible.
+fn gaussian(seed: u64) -> impl FnMut() -> f64 {
+    let mut state = seed;
+    move || {
+        (0..12)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state >> 40) as f64 / 16_777_216.0
+            })
+            .sum::<f64>()
+            - 6.0
+    }
+}
+
 /// -20 mm/year plus a seasonal swing of 8 mm.
 fn truth(day: f64) -> f64 {
     -0.020 * day / YEAR + 0.008 * libm::sin(2.0 * std::f64::consts::PI * day / YEAR)
@@ -52,18 +68,7 @@ fn recovers_a_history_despite_unwrapping_errors() {
 fn the_stated_sigma_matches_the_scatter_of_repeated_noisy_runs() {
     let net = network(30);
     let line: Vec<f64> = net.days.iter().map(|d| 0.01 * d / YEAR).collect();
-    let mut state = 11u64;
-    let mut gauss = move || {
-        (0..12)
-            .map(|_| {
-                state ^= state << 13;
-                state ^= state >> 7;
-                state ^= state << 17;
-                (state >> 40) as f64 / 16_777_216.0
-            })
-            .sum::<f64>()
-            - 6.0
-    };
+    let mut gauss = gaussian(11);
     let (mut error2, mut stated2) = (0.0, 0.0);
     let runs = 300;
     for _ in 0..runs {
@@ -80,6 +85,39 @@ fn the_stated_sigma_matches_the_scatter_of_repeated_noisy_runs() {
     }
     let ratio = (stated2 / error2).sqrt();
     assert!((0.85..1.15).contains(&ratio), "{ratio}");
+}
+
+#[test]
+fn the_interval_covers_the_truth_95_times_in_100_with_few_dates() {
+    for dates in [3, 5, 14] {
+        let net = network(dates);
+        let line: Vec<f64> = net.days.iter().map(|d| 0.01 * d / YEAR).collect();
+        let mut gauss = gaussian(5);
+        let runs = 4000;
+        let mut inside = 0;
+        for _ in 0..runs {
+            let noisy: Vec<f64> = line.iter().map(|v| v + 0.001 * gauss()).collect();
+            let obs: Vec<f64> = net
+                .pairs
+                .iter()
+                .map(|p| noisy[p.second] - noisy[p.first])
+                .collect();
+            let got = net.invert(&obs, &vec![1.0; obs.len()]).unwrap();
+            assert_eq!(got.dates, dates);
+            inside += usize::from((got.velocity - 0.01).abs() <= got.velocity_ci95);
+        }
+        let share = inside as f64 / f64::from(runs);
+        assert!((0.935..0.965).contains(&share), "{dates} dates: {share}");
+    }
+}
+
+#[test]
+fn two_dates_give_no_rate() {
+    let net = network(2);
+    let got = net.invert(&[0.004], &[1.0]).unwrap();
+    assert_eq!(got.dates, 2);
+    assert!(got.velocity.is_nan() && got.velocity_ci95.is_nan());
+    assert!((got.displacement[1] - 0.004).abs() < 1e-12);
 }
 
 #[test]

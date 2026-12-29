@@ -18,10 +18,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "suelovivo-determinism"
+version = "0.1.0"
+dependencies = [
+ "suelovivo-interferometry",
+ "suelovivo-synth",
+ "suelovivo-timeseries",
+ "suelovivo-types",
+]
+
+[[package]]
 name = "suelovivo-interferometry"
 version = "0.1.0"
 dependencies = [
  "libm",
+ "suelovivo-sar",
  "suelovivo-synth",
  "suelovivo-types",
 ]

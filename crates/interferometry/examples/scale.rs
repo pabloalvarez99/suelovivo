@@ -1,0 +1,68 @@
+//! Time and peak memory of the pair chain for one image size.
+//!
+//! `scale <lines> <samples>` prints one row of the table made by
+//! `scripts/scale.sh`. The synthetic input is generated first and is not timed;
+//! the memory peak is reset after it (Linux only), so it counts the inputs the
+//! chain holds and everything the chain allocates.
+
+use std::time::Instant;
+use suelovivo_interferometry::{
+    GeometryMap, amplitude_shift, geocode, goldstein, interferogram, resample_secondary,
+};
+use suelovivo_synth::Scene;
+
+fn peak_mib() -> f64 {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    status
+        .lines()
+        .find_map(|l| l.strip_prefix("VmHWM:"))
+        .and_then(|v| v.split_whitespace().next()?.parse::<f64>().ok())
+        .map_or(f64::NAN, |kib| kib / 1024.0)
+}
+
+fn main() {
+    let mut size = std::env::args()
+        .skip(1)
+        .map(|a| a.parse::<usize>().expect("a number"));
+    let (lines, samples) = (size.next().expect("lines"), size.next().expect("samples"));
+    let pair = Scene {
+        lines,
+        samples,
+        ..Scene::default()
+    }
+    .generate();
+    let (reference, secondary) = (&pair.reference[0], &pair.secondary[0]);
+    drop(pair.truth);
+    let _ = std::fs::write("/proc/self/clear_refs", "5");
+
+    let mut seconds = Vec::new();
+    let mut clock = Instant::now();
+    let mut lap = || {
+        seconds.push(clock.elapsed().as_secs_f64());
+        clock = Instant::now();
+    };
+    let map = GeometryMap::new(reference, secondary, &pair.dem, 4, 8);
+    lap();
+    let first = resample_secondary(reference, secondary, &map, (0.0, 0.0));
+    let shift = amplitude_shift(reference, &first).unwrap_or((0.0, 0.0));
+    drop(first);
+    lap();
+    let resampled = resample_secondary(reference, secondary, &map, shift);
+    lap();
+    let out = interferogram(reference, &resampled, &map, (2, 8));
+    lap();
+    let filtered = goldstein(&out.phase, 0.6);
+    lap();
+    let grid = geocode(&out, 30.0);
+    lap();
+    std::hint::black_box((filtered, grid));
+
+    print!(
+        "| {lines}×{samples} | {:.1} |",
+        (lines * samples) as f64 / 1e6
+    );
+    for s in &seconds {
+        print!(" {s:.2} |");
+    }
+    println!(" {:.2} | {:.0} |", seconds.iter().sum::<f64>(), peak_mib());
+}
