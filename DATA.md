@@ -53,6 +53,7 @@ it, in `crates/sar/tests/data/LICENSE-Apache-2.0` and `crates/sar/tests/data/NOT
 | Burst images and annotation | `sentinel1-burst.asf.alaska.edu` | free NASA Earthdata account, read by `curl` from `~/.netrc` |
 | Precise orbits (`AUX_POEORB`) | [`s1-orbits` open bucket](https://registry.opendata.aws/s1-orbits/) | none |
 | GPS daily solutions | `geodesy.unr.edu/gps_timeseries/IGS20/tenv3/IGS20/` | none |
+| One ASF HyP3 sample product, only to compare unwrappers (`scripts/unwrap-asf.sh`): `ASF DAAC HyP3 2024. Contains modified Copernicus Sentinel data 2020, processed by ESA.` | `hyp3-examples.s3.amazonaws.com` | none |
 
 Precise orbits are Copernicus Sentinel auxiliary data, under the legal notice
 above.

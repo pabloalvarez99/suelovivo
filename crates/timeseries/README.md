@@ -53,6 +53,75 @@ The interval does not include atmosphere correlated in time, a seasonal or
 terrain-bound delay, or errors of the reference area: the simulator has none of
 the first two, so real data will do worse.
 
+## From wrapped pairs
+
+`invert_wrapped` unwraps each pair (`suelovivo-unwrap`), keeps only the region
+that holds the ground known to be still, inverts, and withholds what it cannot
+know: no history where a triplet fails to close, no rate where the last date is
+unresolved. Unknown is NaN, never zero.
+
+A sharp step through the middle of a grid, moved half 4608 pixels, 4 seeds, 8
+dates every 12 days (`cargo run --release -p suelovivo-timeseries --example
+steps -- 4`). One cycle is 28 mm.
+
+| step, in cycles | unknown or a triplet fails | right | silently wrong | of all, reads as still |
+|---|---|---|---|---|
+| 0.3 every 12 days | 100 % | 0 % | 0 % | 0 % |
+| 1 or 2 every 12 days | 0 % | 0 % | 100 % | 99.6 % |
+| 1.7 or 2.35 every 12 days | 100 % | 0 % | 0 % | 0 % |
+| 1.85 or 2.15 every 12 days | 0 % | 0 % | 100 % | 0 % (wrong rate) |
+| 0.3 all at once | 0 % | 100 % | 0 % | 0 % |
+| 1 or 2 all at once | 0 % | 0 % | 100 % | 99.6 % |
+| 1.7 or 2.35 all at once | 0 % | 0 % | 100 % | under 1 % (wrong rate) |
+| 1.85 or 2.15 all at once | 0 % | 0 % | 100 % | 44 to 46 % |
+
+Triplets catch a step only when pairs of different spans wrap it differently. A
+whole number of cycles leaves every wrapped phase as still ground does, so no
+processing of these phases can tell them apart. A collapse between two passes
+is measured alike by every pair that spans it, so triplets never see it.
+
+A narrow bowl that sinks between two passes, on simulated SAR
+(`cargo run --release -p suelovivo-timeseries --example unwrap_errors -- 20`).
+"Wrong" is a published pixel off by a whole cycle; "kept" is the share that
+gets a value at all.
+
+20 scenes per row
+
+| sank, cm | temporal coherence | kept | wrong among kept | scenes with any wrong | near the bowl: kept | near the bowl: wrong among kept | near the bowl: wrong without unwrapping |
+|---|---|---|---|---|---|---|---|
+| 0 | 0.9 | 96.9 % | 0.000 % | 0/20 | 100.0 % | 0.000 % | 0.0 % |
+| 2 | 0.9 | 96.9 % | 0.000 % | 0/20 | 100.0 % | 0.000 % | 12.9 % |
+| 5 | 0.9 | 96.9 % | 0.000 % | 0/20 | 100.0 % | 0.000 % | 57.3 % |
+| 10 | 0.9 | 96.2 % | 0.000 % | 0/20 | 93.0 % | 0.000 % | 90.2 % |
+| 14 | 0.9 | 91.6 % | 0.000 % | 0/20 | 47.8 % | 0.000 % | 99.2 % |
+| 17 | 0.9 | 89.6 % | 0.000 % | 0/20 | 29.2 % | 0.000 % | 100.0 % |
+| 20 | 0.9 | 88.4 % | 0.000 % | 0/20 | 18.7 % | 0.000 % | 100.0 % |
+| 30 | 0.9 | 85.9 % | 0.000 % | 0/20 | 2.6 % | 0.000 % | 100.0 % |
+| 0 | 0.6 | 83.7 % | 0.000 % | 0/20 | 86.8 % | 0.000 % | 0.0 % |
+| 2 | 0.6 | 83.6 % | 0.000 % | 0/20 | 85.9 % | 0.000 % | 12.8 % |
+| 5 | 0.6 | 82.8 % | 0.000 % | 0/20 | 79.0 % | 0.000 % | 57.2 % |
+| 10 | 0.6 | 78.2 % | 0.000 % | 0/20 | 36.9 % | 0.000 % | 90.0 % |
+| 14 | 0.6 | 75.7 % | 0.000 % | 0/20 | 15.4 % | 0.000 % | 99.0 % |
+| 17 | 0.6 | 74.6 % | 0.000 % | 0/20 | 7.7 % | 0.000 % | 100.0 % |
+| 20 | 0.6 | 73.7 % | 0.000 % | 0/20 | 3.8 % | 0.000 % | 100.0 % |
+| 30 | 0.6 | 71.5 % | 0.000 % | 0/20 | 0.1 % | 0.000 % | 100.0 % |
+
+None of the published pixels was a cycle off in these runs. The price is
+coverage: the harder the ground moves, the less of it gets a value. This is one
+shape and noise simulated here, not a bound for real images.
+
+## What no margin covers
+
+The interval is the noise left once the whole cycles are right. A cycle belonging
+to a date (the same error in every interferogram that uses it) closes every
+triplet. In a stack of four dates 12 days apart, one extra cycle per date fits
+exactly as 0.84 m/year, with an interval a hair wide and no closure failure
+(`cycles_that_belong_to_dates_read_as_motion`). The same holds for real motion
+of more than half a cycle, 14 mm toward or away from the satellite, between
+neighbouring points from one pass to the next: it is sampled away before
+anything here sees it. So a still reading is not proof of stable ground, and a
+fast one needs a second source.
+
 ## Cost per point
 
 `cargo run --release -p suelovivo-timeseries --example series_cost`, one thread,
@@ -85,13 +154,13 @@ As each one states its result:
 | months | method | 5 mm/yr seen | 10 mm/yr seen | 20 mm/yr seen | false alarms | truth inside the 95 % interval | median half width, mm/yr | rate RMS error, mm/yr |
 |---|---|---|---|---|---|---|---|---|
 | 6 | suelovivo | 3 % | 5 % | 64 % | 3.6 % | 96.2 % | 14.1 | 6.8 |
-| 6 | MintPy | 11 % | 14 % | 77 % | 10.9 % | 88.9 % | 11.4 | 6.8 |
+| 6 | MintPy | 11 % | 14 % | 77 % | 10.9 % | 89.0 % | 11.4 | 6.8 |
 | 12 | suelovivo | 29 % | 62 % | 100 % | 3.4 % | 96.5 % | 6.4 | 4.1 |
-| 12 | MintPy | 65 % | 82 % | 100 % | 18.3 % | 81.9 % | 4.5 | 3.7 |
+| 12 | MintPy | 65 % | 82 % | 100 % | 18.1 % | 82.0 % | 4.5 | 3.7 |
 | 24 | suelovivo | 62 % | 99 % | 100 % | 2.7 % | 98.2 % | 3.6 | 2.3 |
-| 24 | MintPy | 93 % | 94 % | 100 % | 34.7 % | 70.6 % | 1.6 | 2.1 |
-| 36 | suelovivo | 75 % | 97 % | 100 % | 5.3 % | 97.2 % | 2.6 | 1.8 |
-| 36 | MintPy | 96 % | 97 % | 100 % | 58.6 % | 47.2 % | 0.9 | 1.8 |
+| 24 | MintPy | 93 % | 94 % | 100 % | 34.4 % | 70.8 % | 1.6 | 2.1 |
+| 36 | suelovivo | 76 % | 99 % | 100 % | 5.3 % | 97.2 % | 2.6 | 1.8 |
+| 36 | MintPy | 97 % | 99 % | 100 % | 58.4 % | 47.4 % | 0.9 | 1.7 |
 
 MintPy's rate is as good or slightly better (3.7 against 4.1 mm/yr at twelve
 months). Its margin shrinks as if every interferogram were independent, so with
@@ -102,13 +171,13 @@ their margins' sizes, each margin scaled until it gives 5 % of false alarms
 | months | method | 5 mm/yr seen | 10 mm/yr seen | 20 mm/yr seen |
 |---|---|---|---|---|
 | 6 | suelovivo | 4 % | 6 % | 69 % |
-| 6 | MintPy | 3 % | 10 % | 55 % |
-| 12 | suelovivo | 40 % | 72 % | 100 % |
-| 12 | MintPy | 26 % | 49 % | 100 % |
+| 6 | MintPy | 3 % | 10 % | 56 % |
+| 12 | suelovivo | 39 % | 72 % | 100 % |
+| 12 | MintPy | 28 % | 49 % | 100 % |
 | 24 | suelovivo | 77 % | 99 % | 100 % |
-| 24 | MintPy | 38 % | 90 % | 100 % |
-| 36 | suelovivo | 75 % | 97 % | 100 % |
-| 36 | MintPy | 51 % | 92 % | 100 % |
+| 24 | MintPy | 41 % | 90 % | 100 % |
+| 36 | suelovivo | 76 % | 99 % | 100 % |
+| 36 | MintPy | 51 % | 94 % | 100 % |
 
 Limits: synthetic data only, and the simulator is ours; the noise it draws is the
 noise our margin was designed for (tuned on other seeds, 1 to 8). MintPy has

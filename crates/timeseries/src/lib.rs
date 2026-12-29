@@ -65,6 +65,10 @@ pub struct PixelSeries {
     /// NaN, and `velocity` with it, when the margin cannot be known: fewer than
     /// three dates, no redundant interferogram, or a date that only rejected
     /// interferograms tie to the rest.
+    ///
+    /// **It assumes the whole cycles were resolved.** Cycles wrong by the same
+    /// count for a date in every interferogram close every triplet and fit as
+    /// motion, with no sign in this margin. See the crate's README.
     pub velocity_ci95: f64,
     /// RMS disagreement between the interferograms and the series, m.
     pub misfit: f64,
@@ -380,14 +384,23 @@ pub fn invert_stack(
     out
 }
 
-/// For each pixel, the number of triplets of unwrapped interferograms whose
-/// phases (radians) fail to close by a whole cycle or more: the signature of an
-/// unwrapping error. Smaller misclosures are expected from multilooking.
-pub fn closure_errors(network: &Network, unwrapped: &[Raster<f32>]) -> Raster<u32> {
+/// Triplets of interferograms checked at each pixel.
+pub struct Closure {
+    /// Triplets with all three phases.
+    pub tested: Raster<u32>,
+    /// Those of them that fail to close by half a cycle or more.
+    pub failed: Raster<u32>,
+}
+
+/// For each pixel, the triplets of unwrapped interferograms (radians) that fail
+/// to close: the signature of an unwrapping error. Smaller misclosures are
+/// expected from multilooking. No failure where nothing was tested says nothing.
+pub fn closure_errors(network: &Network, unwrapped: &[Raster<f32>]) -> Closure {
     network.check();
     assert_eq!(unwrapped.len(), network.pairs.len());
     let (width, height) = unwrapped.first().map_or((0, 0), |r| (r.width, r.height));
-    let mut count = Raster::<u32>::new(width, height);
+    let mut tested = Raster::<u32>::new(width, height);
+    let mut failed = Raster::<u32>::new(width, height);
     for (i, ab) in network.pairs.iter().enumerate() {
         for (j, bc) in network.pairs.iter().enumerate() {
             if ab.second != bc.first {
@@ -400,13 +413,75 @@ pub fn closure_errors(network: &Network, unwrapped: &[Raster<f32>]) -> Raster<u3
             let Some(k) = network.pairs.iter().position(|p| *p == closing) else {
                 continue;
             };
-            for (p, out) in count.data.iter_mut().enumerate() {
+            for (p, (tested, failed)) in tested.data.iter_mut().zip(&mut failed.data).enumerate() {
                 let miss = unwrapped[i].data[p] + unwrapped[j].data[p] - unwrapped[k].data[p];
-                *out += u32::from(miss.abs() > std::f32::consts::PI);
+                *tested += u32::from(miss.is_finite());
+                *failed += u32::from(miss.abs() > std::f32::consts::PI);
             }
         }
     }
-    count
+    Closure { tested, failed }
+}
+
+/// A series from wrapped interferograms: each is unwrapped, tied to the ground
+/// marked `still` (see [`anchor`]) and turned into displacement toward the
+/// satellite for a radar of `wavelength` metres, then inverted.
+///
+/// A point has no rate, and no history, where a triplet of its interferograms
+/// does not close: some cycle there is wrong and nothing says which. It also has
+/// no rate if the last date is unresolved, because a rate fitted to the calm
+/// dates before the ground got too fast to unwrap would read as still.
+///
+/// The limit on whole cycles in [`PixelSeries::velocity_ci95`] applies.
+///
+/// # Panics
+///
+/// If the counts or sizes of the rasters do not match the network and `still`.
+pub fn invert_wrapped(
+    network: &Network,
+    phase: &[Raster<f32>],
+    coherence: &[Raster<f32>],
+    wavelength: f64,
+    still: &[bool],
+) -> (Series, Closure) {
+    network.check();
+    assert_eq!(phase.len(), network.pairs.len());
+    assert_eq!(coherence.len(), network.pairs.len());
+    let radians: Vec<Raster<f32>> = phase
+        .iter()
+        .zip(coherence)
+        .map(|(phase, coherence)| {
+            let solved = suelovivo_unwrap::unwrap(phase, coherence);
+            anchor(&solved.phase, &solved.component, still)
+        })
+        .collect();
+    // Phase grows with range, and motion toward the satellite shortens it.
+    let scale = (-wavelength / (4.0 * std::f64::consts::PI)) as f32;
+    let metres: Vec<Raster<f32>> = radians
+        .iter()
+        .map(|r| Raster {
+            width: r.width,
+            height: r.height,
+            data: r.data.iter().map(|&p| p * scale).collect(),
+        })
+        .collect();
+    let mut series = invert_stack(network, &metres, coherence);
+    let closure = closure_errors(network, &radians);
+    let last = series.displacement.len() - 1;
+    for k in 0..still.len() {
+        let broken = closure.failed.data[k] > 0;
+        if broken || !series.displacement[last].data[k].is_finite() {
+            series.velocity.data[k] = f32::NAN;
+            series.velocity_sigma.data[k] = f32::NAN;
+            series.velocity_ci95.data[k] = f32::NAN;
+        }
+        if broken {
+            for date in &mut series.displacement {
+                date.data[k] = f32::NAN;
+            }
+        }
+    }
+    (series, closure)
 }
 
 /// A line-of-sight rate and the unit vector (east, north, up) toward the
@@ -455,3 +530,48 @@ pub fn decompose(a: Look, b: Look) -> Option<Components> {
 
 #[cfg(test)]
 mod tests;
+
+/// Fewer pixels than this of a region on still ground do not fix its cycles.
+const MIN_STILL: usize = 16;
+
+/// An unwrapped interferogram tied to ground known to be still. Each region of
+/// an unwrapping has its own unknown count of cycles, so only the one that
+/// holds most of `still` can be compared with it: its median there becomes
+/// zero, and every other pixel is NaN, which means unknown and never still.
+///
+/// # Panics
+///
+/// If the rasters and `still` differ in size.
+pub fn anchor(phase: &Raster<f32>, component: &Raster<u32>, still: &[bool]) -> Raster<f32> {
+    assert_eq!(phase.data.len(), component.data.len());
+    assert_eq!(phase.data.len(), still.len());
+    let mut tied: Vec<(u32, f32)> = (0..still.len())
+        .filter(|&k| still[k] && component.data[k] != 0 && phase.data[k].is_finite())
+        .map(|k| (component.data[k], phase.data[k]))
+        .collect();
+    tied.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    let main = tied
+        .chunk_by(|a, b| a.0 == b.0)
+        .filter(|region| region.len() >= MIN_STILL)
+        .max_by_key(|region| region.len());
+    let data = match main {
+        Some(region) => {
+            let (label, median) = region[region.len() / 2];
+            (0..still.len())
+                .map(|k| {
+                    if component.data[k] == label {
+                        phase.data[k] - median
+                    } else {
+                        f32::NAN
+                    }
+                })
+                .collect()
+        }
+        None => vec![f32::NAN; still.len()],
+    };
+    Raster {
+        width: phase.width,
+        height: phase.height,
+        data,
+    }
+}

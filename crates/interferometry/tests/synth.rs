@@ -110,6 +110,8 @@ fn finds_a_timing_error_between_bursts() {
         first_line: 0,
     };
     assert!(spectral_diversity(&early, &late, scene.overlap + 1).is_none());
+    // One look twice sees the ground at one Doppler: there is nothing to measure.
+    assert!(spectral_diversity(&early, &early, scene.overlap).is_none());
     let found = spectral_diversity(&early, &late, scene.overlap).unwrap();
     let got = found.lines;
     assert!(found.agreement > 0.3, "{found:?}");

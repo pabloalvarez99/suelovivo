@@ -182,11 +182,17 @@ fn counts_triplets_that_do_not_close() {
             data: vec![(p.second - p.first) as f32 * 2.0; 2],
         })
         .collect();
-    assert_eq!(closure_errors(&net, &phase).data, [0, 0]);
+    assert_eq!(closure_errors(&net, &phase).failed.data, [0, 0]);
     phase[0].data[1] += std::f32::consts::TAU;
     let got = closure_errors(&net, &phase);
     // The pair 0-1 takes part in the triplets 0-1-2 and 0-1-3.
-    assert_eq!(got.data, [0, 2]);
+    assert_eq!(got.failed.data, [0, 2]);
+    // All four triplets of four dates; none where a phase is missing.
+    assert_eq!(got.tested.data, [4, 4]);
+    for raster in &mut phase {
+        raster.data[0] = f32::NAN;
+    }
+    assert_eq!(closure_errors(&net, &phase).tested.data, [0, 4]);
 }
 
 #[test]
@@ -230,4 +236,37 @@ fn no_margin_is_absurd_when_pairs_are_rejected() {
             got.velocity_ci95
         );
     }
+}
+
+/// A limit of the method, not a feature: keep it stated wherever rates are shown.
+#[test]
+fn cycles_that_belong_to_dates_read_as_motion() {
+    let net = Network {
+        days: (0..4).map(|d| f64::from(d) * 12.0).collect(),
+        pairs: (0..4)
+            .flat_map(|first| (first + 1..4).map(move |second| Pair { first, second }))
+            .collect(),
+    };
+    let phase: Vec<Raster<f32>> = net
+        .pairs
+        .iter()
+        .map(|p| Raster {
+            width: 1,
+            height: 1,
+            data: vec![(p.second - p.first) as f32 * std::f32::consts::TAU],
+        })
+        .collect();
+    let closure = closure_errors(&net, &phase);
+    assert_eq!((closure.tested.data[0], closure.failed.data[0]), (4, 0));
+    let flat: Vec<f32> = phase.iter().map(|r| r.data[0]).collect();
+    // One cycle of C band is half a wavelength of motion; here, every 12 days.
+    let cycle = 0.055_465_76 / 2.0;
+    let observations: Vec<f64> = flat
+        .iter()
+        .map(|&p| f64::from(p) / std::f64::consts::TAU * cycle)
+        .collect();
+    let got = net.invert(&observations, &vec![1.0; flat.len()]).unwrap();
+    let rate = cycle / 12.0 * 365.25;
+    assert!((got.velocity.abs() - rate).abs() < 1e-4, "{}", got.velocity);
+    assert!(got.velocity_ci95 < 1e-6, "{}", got.velocity_ci95);
 }

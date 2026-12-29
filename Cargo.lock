@@ -37,10 +37,12 @@ dependencies = [
 name = "suelovivo-determinism"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "suelovivo-interferometry",
  "suelovivo-synth",
  "suelovivo-timeseries",
  "suelovivo-types",
+ "suelovivo-unwrap",
 ]
 
 [[package]]
@@ -96,6 +98,7 @@ dependencies = [
  "suelovivo-sar",
  "suelovivo-synth",
  "suelovivo-types",
+ "suelovivo-unwrap",
 ]
 
 [[package]]
@@ -105,6 +108,9 @@ version = "0.1.0"
 [[package]]
 name = "suelovivo-unwrap"
 version = "0.1.0"
+dependencies = [
+ "suelovivo-types",
+]
 
 [[package]]
 name = "terreno-cog"

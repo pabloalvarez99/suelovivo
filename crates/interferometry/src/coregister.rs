@@ -1,6 +1,8 @@
 //! Puts the secondary image on the reference grid using orbits and terrain.
 
-use crate::geo::{dem_height, geo_to_radar, pixel_to_radar, radar_to_geo, radar_to_pixel, to_ecef};
+use crate::geo::{
+    dem_height, geo_to_radar, layover, pixel_to_radar, radar_to_geo, radar_to_pixel, to_ecef,
+};
 use crate::par;
 use crate::resample::Sinc;
 use crate::tops::Ramp;
@@ -56,10 +58,20 @@ impl GeometryMap {
         let height = (reference.samples.height - 1).div_ceil(line_step) + 1;
         let mut nodes = Raster::<Node>::new(width, height);
         let (rg, sg) = (&reference.geometry, &secondary.geometry);
+        // Metres between points of the terrain walk that looks for layover.
+        let walk = dem.lat_step * 111_132.0 / 2.0;
         par::rows(&mut nodes.data, width, |j, row| {
+            let line = (j * line_step) as f64;
+            let (time, near) = pixel_to_radar(rg, line, 0.0);
+            let (_, far) = pixel_to_radar(rg, line, ((width - 1) * sample_step) as f64);
+            let folded = layover(&rg.orbit, time, near, far, dem, walk).unwrap_or_default();
             for (i, node) in row.iter_mut().enumerate() {
-                let (line, sample) = ((j * line_step) as f64, (i * sample_step) as f64);
-                let (time, range) = pixel_to_radar(rg, line, sample);
+                let sample = (i * sample_step) as f64;
+                let (_, range) = pixel_to_radar(rg, line, sample);
+                // Two places answer at this range: the phase is neither's.
+                if folded.iter().any(|&(a, b)| a <= range && range <= b) {
+                    continue;
+                }
                 let Some(ground) =
                     radar_to_geo(&rg.orbit, time, range, |lat, lon| dem_height(dem, lat, lon))
                 else {
