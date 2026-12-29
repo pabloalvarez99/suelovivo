@@ -4,7 +4,9 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { extname, join, normalize } from "node:path";
+import { extname, join } from "node:path";
+// A URL path keeps its slashes on every system.
+import { normalize } from "node:path/posix";
 import { after, before, test } from "node:test";
 import { gzipSync } from "node:zlib";
 
@@ -226,7 +228,8 @@ for (const [screen, size] of Object.entries(screens)) {
   }
 }
 
-test("text at 200 % on a 320 px screen needs no sideways scrolling", async () => {
+// A phone's own font may be narrow enough to hide an overflow that another reader gets.
+for (const wide of [false, true]) test(`text at 200 % on a 320 px screen needs no sideways scrolling${wide ? ", with a wide font" : ""}`, async () => {
   const page = await open({ width: 320, height: 640, mobile: true, fontSize: 32 });
   for (const lang of ["es", "en"]) {
     await page.speak(lang);
@@ -238,6 +241,20 @@ test("text at 200 % on a 320 px screen needs no sideways scrolling", async () =>
         map.dispatchEvent(new MouseEvent("click", { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }));
       }`);
       await page.until('document.getElementById("reading").textContent.includes("mm")');
+      if (wide) {
+        // Twice is harmless. The measure proves the font is wide: without it the test would say nothing.
+        const alphabet = await page.run(`(() => {
+          const style = document.head.appendChild(document.createElement("style"));
+          style.textContent = '* { font-family: "DejaVu Sans", Verdana, monospace !important }';
+          const probe = document.body.appendChild(document.createElement("span"));
+          probe.style.cssText = "position:absolute;white-space:nowrap;font-size:100px";
+          probe.textContent = "abcdefghijklmnopqrstuvwxyz";
+          const width = probe.offsetWidth;
+          probe.remove();
+          return width;
+        })()`);
+        assert.ok(alphabet >= 1400, `no wide font here: the alphabet is ${alphabet} px at 100 px`);
+      }
       const wide = await page.run(`[...document.querySelectorAll("body *")]
         .filter((n) => n.getBoundingClientRect().right > 320.5)
         .map((n) => n.tagName + (n.id ? "#" + n.id : "." + n.getAttribute("class")))`);
