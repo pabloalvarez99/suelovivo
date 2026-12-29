@@ -55,18 +55,21 @@ async function load(url: string): Promise<boolean> {
   return true;
 }
 
-function draw(mode: Mode): void {
-  const pointer = wasm.render(mode === "rings" ? 0 : 1);
+function draw(mode: Mode | "relief"): void {
+  const pointer = wasm.render({ rings: 0, mm: 1, relief: 2 }[mode]);
   const length = manifest.width * manifest.height * 4;
   const rgba = wasm.memory.buffer.slice(pointer, pointer + length);
-  send({ type: "pixels", width: manifest.width, height: manifest.height, rgba }, [rgba]);
+  send({ type: mode === "relief" ? "relief" : "pixels", width: manifest.width, height: manifest.height, rgba }, [rgba]);
 }
 
 addEventListener("message", (event: MessageEvent<Request>) => {
   const request = event.data;
   const run = async () => {
     if (request.type === "load") {
-      if (await load(request.url)) draw(request.mode);
+      if (await load(request.url)) {
+        draw("relief");
+        draw(request.mode);
+      }
     } else if (request.type === "mode") {
       draw(request.mode);
     } else {

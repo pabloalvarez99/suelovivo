@@ -14,6 +14,8 @@ export interface Manifest {
   dates: string[];
   validation: "none" | "gps" | "gps+geologist";
   attribution: string[];
+  /** Area whose movement is taken as zero. */
+  reference: { x: number; y: number; radius_m: number } | null;
   layers: Partial<Record<LayerName, { file: string; dtype: "i16" | "u16" | "u8"; scale: number; offset: number }>>;
 }
 
@@ -31,6 +33,7 @@ export type Request =
 
 export type Response =
   | { type: "scene"; manifest: Manifest; rangeMm: number }
+  | { type: "relief"; width: number; height: number; rgba: ArrayBuffer }
   | { type: "pixels"; width: number; height: number; rgba: ArrayBuffer }
   | { type: "reading"; x: number; y: number; reading: Reading }
   | { type: "refused"; message: string }

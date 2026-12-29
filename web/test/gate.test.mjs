@@ -14,6 +14,7 @@ const margins = {
 const real = {
   ...good,
   layers: { ...good.layers, ...margins },
+  reference: { x: 1, y: 1, radius_m: 600 },
   kind: "observed",
   validation: "gps+geologist",
   dates: ["2015-08-24T10:00:00Z", "2015-09-17T10:00:00Z"],
@@ -32,8 +33,11 @@ test("unvalidated or unsourced observations are refused", () => {
     assert.notEqual(refusal({ ...real, ...change }), null, JSON.stringify(change));
   }
   assert.notEqual(refusal({ ...good, kind: "measured" }), null);
+  // Millimetres relative to nowhere.
+  assert.notEqual(refusal({ ...real, reference: null }), null);
   // Rings alone carry no margin.
-  assert.notEqual(refusal({ ...real, layers: good.layers }), null);
+  const { los: _l, sigma: _s, ...rings } = real.layers;
+  assert.notEqual(refusal({ ...real, layers: rings }), null);
 });
 
 test("a scene encoded differently is refused, not misread", () => {

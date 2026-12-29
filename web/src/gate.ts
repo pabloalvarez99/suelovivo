@@ -27,6 +27,10 @@ export function refusal(m: Manifest): string | null {
     if (!m.layers[name]) return `missing layer ${name}`;
   }
   if (!m.layers.los !== !m.layers.sigma) return "displacement and its margin go together";
+  const r = m.reference;
+  if (m.layers.los && !(r && r.x >= 0 && r.x < m.width && r.y >= 0 && r.y < m.height && r.radius_m > 0)) {
+    return "displacement needs a reference area inside the map";
+  }
   for (const [name, layer] of Object.entries(m.layers)) {
     const expected = ENCODING[name as keyof typeof ENCODING] as (typeof ENCODING)[keyof typeof ENCODING] | undefined;
     if (!expected) return `unknown layer ${name}`;

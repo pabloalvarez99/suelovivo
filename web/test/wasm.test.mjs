@@ -25,11 +25,24 @@ test("the demo says it is invented and claims no validation", () => {
   assert.equal(manifest.validation, "none");
 });
 
-// The chain's accuracy is asserted where the scene is built (demo_scene.rs).
-test("the demo carries phase but claims no millimetres", () => {
-  assert.equal(manifest.layers.los, undefined);
-  assert.equal(manifest.layers.sigma, undefined);
-  assert.ok(Number.isNaN(wasm.value(1, manifest.width >> 1, manifest.height >> 1)));
+// Accuracy and margin are asserted where the scene is built (demo_scene.rs).
+test("millimetres agree with the rings and carry a margin", () => {
+  const k = (4 * Math.PI) / (manifest.wavelength_m * 1000);
+  const { x: rx, y: ry } = manifest.reference;
+  const offset = wasm.value(0, rx, ry) + k * wasm.value(1, rx, ry);
+  let checked = 0;
+  for (let y = 0; y < manifest.height; y += 5) {
+    for (let x = 0; x < manifest.width; x += 5) {
+      const turns = (wasm.value(0, x, y) + k * wasm.value(1, x, y) - offset) / (2 * Math.PI);
+      if (Number.isNaN(turns)) continue;
+      // Rounding: 0.05 mm of displacement is 0.012 rad.
+      assert.ok(Math.abs(turns - Math.round(turns)) * 2 * Math.PI < 0.03, `${x},${y}`);
+      assert.ok(wasm.value(2, x, y) >= 4, "margin below the atmosphere alone");
+      checked++;
+    }
+  }
+  assert.ok(checked > 500);
+  assert.ok(Math.abs(wasm.value(1, rx, ry)) < 8, "the reference area reads about zero");
 });
 
 test("draws the footprint opaque and leaves the outside transparent", () => {

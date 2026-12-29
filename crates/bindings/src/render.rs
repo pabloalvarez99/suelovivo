@@ -12,6 +12,8 @@ pub enum Mode {
     Rings,
     /// Line-of-sight displacement in mm.
     Millimetres,
+    /// Shaded relief alone, what the pattern is then drawn over.
+    Relief,
 }
 
 #[derive(Default)]
@@ -111,6 +113,7 @@ impl Grid {
                         .value(Layer::Phase, x, y)
                         .map(|p| cyclic(-p / std::f64::consts::PI)),
                     Mode::Millimetres => self.value(Layer::Los, x, y).map(|v| diverging(v / range)),
+                    Mode::Relief => None,
                 };
                 let rgb = match colour {
                     Some(c) if self.trusted(x, y) => c.map(|v| v * (0.55 + 0.5 * light)),
