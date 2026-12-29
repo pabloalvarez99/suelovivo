@@ -210,7 +210,23 @@ fn main() -> Result<(), Box<dyn Error>> {
         dated * 100.0
     );
     assert!(rate >= 0.92 && dated >= 0.92, "margins are too narrow");
-    let series = published.ok_or("no year simulated")?;
+    let mut series = published.ok_or("no year simulated")?;
+    // A patch with no signal, as water or dense vegetation would leave: the
+    // viewer has to show it as unknown, not as still.
+    let lost: Vec<bool> = (0..SIDE * SIDE)
+        .map(|k| {
+            let (dx, dy) = ((k % SIDE) as f64 - 125.0, (k / SIDE) as f64 - 38.0);
+            dx * dx + 2.0 * dy * dy <= 17.0 * 17.0
+        })
+        .collect();
+    let blank = |r: &mut Raster<f32>| {
+        for (v, _) in r.data.iter_mut().zip(&lost).filter(|(_, lost)| **lost) {
+            *v = f32::NAN;
+        }
+    };
+    blank(&mut series.velocity);
+    blank(&mut series.velocity_ci95);
+    series.displacement.iter_mut().for_each(blank);
 
     let millimetres = |r: &Raster<f32>| r.data.iter().map(|v| v * 1000.0).collect::<Vec<f32>>();
     let height: Vec<f32> = (0..SIDE * SIDE)
@@ -232,7 +248,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         attribution: Vec::new(),
         reference: Some((REFERENCE.0, REFERENCE.1, REFERENCE_M)),
         layers: vec![
-            (Layer::Coherence, vec![COHERENCE; SIDE * SIDE]),
+            (
+                Layer::Coherence,
+                lost.iter()
+                    .map(|&lost| if lost { 0.1 } else { COHERENCE })
+                    .collect(),
+            ),
             (Layer::Height, height),
             (Layer::Velocity, millimetres(&series.velocity)),
             (Layer::VelocityCi95, millimetres(&series.velocity_ci95)),

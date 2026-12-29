@@ -56,6 +56,9 @@ pub fn cyclic(t: f64) -> [f64; 3] {
     }
 }
 
+/// Period of the hatching over unknown ground, pixels.
+const HATCH: usize = 9;
+
 impl Grid {
     pub fn value(&self, layer: Layer, x: usize, y: usize) -> Option<f64> {
         if x >= self.width || y >= self.height {
@@ -150,7 +153,12 @@ impl Grid {
                 };
                 let rgb = match colour {
                     Some(c) if self.trusted(x, y) => c.map(|v| v * (0.55 + 0.5 * light)),
-                    _ => [60.0 + 160.0 * light; 3],
+                    // Unknown is hatched, so that it cannot pass for still.
+                    // The relief alone claims nothing and stays plain.
+                    _ => {
+                        let stripe = mode != Mode::Relief && (x + y) % HATCH < HATCH / 3;
+                        [(60.0 + 160.0 * light) * if stripe { 0.45 } else { 1.0 }; 3]
+                    }
                 };
                 out.extend(rgb.map(|v| v.round().clamp(0.0, 255.0) as u8));
                 // Outside the radar footprint there is nothing to draw.
@@ -206,6 +214,24 @@ mod tests {
         g.layers[Layer::Velocity as usize] = encode(Layer::Velocity, &[-20.0, 0.0, 10.0]);
         g.layers[Layer::VelocityCi95 as usize] = encode(Layer::VelocityCi95, &[3.0, 6.0, 4.0]);
         assert_eq!(g.margin_mm(), 6.0);
+    }
+
+    #[test]
+    fn unknown_ground_is_hatched_and_the_relief_is_not() {
+        let mut g = flat(0.1);
+        g.width = 18;
+        g.layers[Layer::Los as usize] = encode(Layer::Los, &[0.0; 18]);
+        g.layers[Layer::Coherence as usize] = encode(Layer::Coherence, &[0.1; 18]);
+        g.layers[Layer::Height as usize] = encode(Layer::Height, &[500.0; 18]);
+        let greys = |mode| {
+            let mut v: Vec<u8> = g.render(mode).chunks(4).map(|p| p[0]).collect();
+            v.sort_unstable();
+            v.dedup();
+            v
+        };
+        assert_eq!(greys(Mode::Millimetres).len(), 2);
+        assert_eq!(greys(Mode::Rings).len(), 2);
+        assert_eq!(greys(Mode::Relief).len(), 1);
     }
 
     #[test]

@@ -77,10 +77,22 @@ fn main() {
     assert!(error < 0.3, "the chain does not recover the injected phase");
 
     image.phase = goldstein(&image.phase, 0.5);
-    let product = geocode(&image, CELL_M).expect("nothing to geocode");
+    let mut product = geocode(&image, CELL_M).expect("nothing to geocode");
 
     let geometry = &reference.geometry;
     let (width, height) = (product.phase.width, product.phase.height);
+    // A patch with no signal, as water or dense vegetation would leave: the
+    // viewer has to show it as unknown, not as still.
+    let radius = width / 12;
+    for (k, c) in product.coherence.data.iter_mut().enumerate() {
+        let (dx, dy) = (
+            (k % width).abs_diff(width * 3 / 4),
+            (k / width).abs_diff(height / 4),
+        );
+        if dx * dx + 2 * dy * dy <= radius * radius && !c.is_nan() {
+            *c = 0.1;
+        }
+    }
     let unwrapped = unwrap(&product.phase, &product.coherence);
 
     // South-west of the source, well inside the footprint.
