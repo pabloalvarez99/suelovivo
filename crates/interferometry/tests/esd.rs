@@ -123,7 +123,7 @@ fn recovers_an_azimuth_error_of_a_fiftieth_of_a_line() {
             secondary,
             first_line: 8,
         });
-        let got = spectral_diversity(&early, &late, N - 16).unwrap();
+        let got = spectral_diversity(&early, &late, N - 16).unwrap().lines;
         println!("error {error} recovered {got:.5}");
         assert!((got - error).abs() < 0.002, "{error}: {got}");
     }

@@ -17,6 +17,7 @@ name = "suelovivo-interferometry"
 version = "0.1.0"
 dependencies = [
  "libm",
+ "suelovivo-synth",
  "suelovivo-types",
 ]
 

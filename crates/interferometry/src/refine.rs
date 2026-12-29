@@ -101,17 +101,34 @@ pub struct Look<'a> {
     pub first_line: usize,
 }
 
+/// What the overlap says about the azimuth alignment.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Diversity {
+    /// Correction in lines to add to the azimuth shift used to resample both
+    /// secondaries.
+    pub lines: f64,
+    /// How well the pixels agree on it, 0 to 1. Near zero the overlap has
+    /// decorrelated and the correction is noise.
+    pub agreement: f64,
+}
+
 /// Enhanced spectral diversity over the overlap of two consecutive bursts.
-/// Returns the correction in lines to add to the azimuth shift used to resample
-/// both secondaries. It is unambiguous only for errors below half a cycle of the
+/// `None` if either burst is not TOPS or has fewer rows than asked for.
+/// The correction is unambiguous only for errors below half a cycle of the
 /// Doppler separation (a few hundredths of a line for Sentinel-1 IW).
-pub fn spectral_diversity(early: &Look, late: &Look, lines: usize) -> Option<f64> {
+pub fn spectral_diversity(early: &Look, late: &Look, lines: usize) -> Option<Diversity> {
+    let rows = |look: &Look| look.reference.samples.height.min(look.secondary.height);
+    if early.first_line + lines > rows(early) || late.first_line + lines > rows(late) {
+        return None;
+    }
     let ramps = (Ramp::new(early.reference)?, Ramp::new(late.reference)?);
     let width = early
         .reference
         .samples
         .width
-        .min(late.reference.samples.width);
+        .min(late.reference.samples.width)
+        .min(early.secondary.width)
+        .min(late.secondary.width);
     let product = |look: &Look, line: usize, sample: usize| {
         let a = look.reference.samples.row(look.first_line + line)[sample];
         let b = look.secondary.row(look.first_line + line)[sample];
@@ -139,8 +156,9 @@ pub fn spectral_diversity(early: &Look, late: &Look, lines: usize) -> Option<f64
                         .frequency(columns.1, (late.first_line + line) as f64));
         }
     }
-    (weight > 0.0).then(|| {
-        libm::atan2(im, re)
-            / (2.0 * PI * (separation / weight) * early.reference.geometry.line_interval)
+    (weight > 0.0).then(|| Diversity {
+        lines: libm::atan2(im, re)
+            / (2.0 * PI * (separation / weight) * early.reference.geometry.line_interval),
+        agreement: libm::hypot(re, im) / weight,
     })
 }
