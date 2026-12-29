@@ -19,3 +19,6 @@ the time span NGL used.
 
 A velocity depends on the time window: after the 2010 and 2015 earthquakes these
 stations keep relaxing. To validate InSAR, cut the series to the radar dates.
+
+InSAR rates are relative to a reference area, so compare differences between
+stations (`Velocity::relative_to`), not the absolute IGS20 rates.

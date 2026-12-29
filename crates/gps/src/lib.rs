@@ -105,6 +105,18 @@ pub struct Velocity {
 }
 
 impl Velocity {
+    /// Motion relative to a reference station, which is what InSAR can be
+    /// compared with: its rates are relative to a reference area, while GPS
+    /// rates also carry the motion of the plate. Uncertainties add in
+    /// quadrature, which overstates them when both stations share noise.
+    pub fn relative_to(&self, reference: &Velocity) -> Velocity {
+        Velocity {
+            rate: std::array::from_fn(|k| self.rate[k] - reference.rate[k]),
+            sigma: std::array::from_fn(|k| self.sigma[k].hypot(reference.sigma[k])),
+            pairs: self.pairs.min(reference.pairs),
+        }
+    }
+
     /// Rate and uncertainty along a unit vector (east, north, up), such as the
     /// line of sight. Components are taken as independent.
     pub fn along(&self, unit: [f64; 3]) -> (f64, f64) {
@@ -304,6 +316,26 @@ mod tests {
         assert_eq!(got[0].day, 56_934);
         assert!((got[0].enu[0] - 4508.578712).abs() < 1e-9);
         assert_eq!(parse_tenv3("X 1 2 3"), Err(ParseError { line: 1 }));
+    }
+
+    #[test]
+    fn relative_motion_drops_what_both_share() {
+        let station = Velocity {
+            rate: [0.022, 0.020, -0.004],
+            sigma: [0.0003, 0.0004, 0.001],
+            pairs: 900,
+        };
+        let reference = Velocity {
+            rate: [0.020, 0.019, -0.001],
+            sigma: [0.0004, 0.0003, 0.001],
+            pairs: 700,
+        };
+        let r = station.relative_to(&reference);
+        for (got, want) in r.rate.iter().zip([0.002, 0.001, -0.003]) {
+            assert!((got - want).abs() < 1e-15);
+        }
+        assert!((r.sigma[0] - 0.0005).abs() < 1e-15);
+        assert_eq!(r.pairs, 700);
     }
 
     #[test]
