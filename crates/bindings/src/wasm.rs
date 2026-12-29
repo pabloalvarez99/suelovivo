@@ -68,6 +68,11 @@ pub extern "C" fn range_mm() -> f64 {
     STATE.with_borrow(|s| s.grid.range_mm())
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn margin_mm() -> f64 {
+    STATE.with_borrow(|s| s.grid.margin_mm())
+}
+
 /// Value of a layer at a pixel, NaN when missing.
 #[unsafe(no_mangle)]
 pub extern "C" fn value(index: u32, x: u32, y: u32) -> f64 {

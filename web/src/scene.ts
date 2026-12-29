@@ -32,7 +32,7 @@ export type Request =
   | { type: "read"; x: number; y: number };
 
 export type Response =
-  | { type: "scene"; manifest: Manifest; rangeMm: number }
+  | { type: "scene"; manifest: Manifest; rangeMm: number; marginMm: number }
   | { type: "relief"; width: number; height: number; rgba: ArrayBuffer }
   | { type: "pixels"; width: number; height: number; rgba: ArrayBuffer }
   | { type: "reading"; x: number; y: number; reading: Reading }
