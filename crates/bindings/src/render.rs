@@ -10,7 +10,7 @@ pub const MIN_COHERENCE: f64 = 0.3;
 pub enum Mode {
     /// Wrapped phase: one colour cycle per half wavelength.
     Rings,
-    /// Line-of-sight displacement in mm.
+    /// Line-of-sight displacement in mm, or rate in mm/year in a series.
     Millimetres,
     /// Shaded relief alone, what the pattern is then drawn over.
     Relief,
@@ -22,7 +22,7 @@ pub struct Grid {
     pub height: usize,
     pub pixel_m: f64,
     /// Encoded layers, indexed like [`Layer::ALL`]; empty means absent.
-    pub layers: [Vec<u8>; 5],
+    pub layers: [Vec<u8>; 9],
 }
 
 const AWAY: [f64; 3] = [33.0, 102.0, 172.0];
@@ -80,13 +80,22 @@ impl Grid {
         dot.clamp(0.0, 1.0)
     }
 
-    /// Largest absolute displacement among coherent pixels, mm.
+    /// What [`Mode::Millimetres`] draws: a series has a rate instead.
+    fn measure(&self) -> Layer {
+        if self.layers[Layer::Velocity as usize].is_empty() {
+            Layer::Los
+        } else {
+            Layer::Velocity
+        }
+    }
+
+    /// Largest absolute value drawn among coherent pixels.
     pub fn range_mm(&self) -> f64 {
         let mut max = 0.0_f64;
         for y in 0..self.height {
             for x in 0..self.width {
                 if self.trusted(x, y)
-                    && let Some(v) = self.value(Layer::Los, x, y)
+                    && let Some(v) = self.value(self.measure(), x, y)
                 {
                     max = max.max(v.abs());
                 }
@@ -95,16 +104,22 @@ impl Grid {
         max
     }
 
-    /// Widest 2 sigma margin among coherent pixels, mm: no value on the map
-    /// is less certain than this. NaN if the scene carries no margin.
+    /// Widest 95 % margin among coherent pixels of what is drawn, mm (mm per
+    /// year for a series): no value on the map is less certain than this. NaN
+    /// if the scene carries no margin.
     pub fn margin_mm(&self) -> f64 {
+        // A rate comes with its interval; a displacement with one sigma.
+        let (layer, factor) = match self.measure() {
+            Layer::Velocity => (Layer::VelocityCi95, 1.0),
+            _ => (Layer::Sigma, 2.0),
+        };
         let mut max = f64::NAN;
         for y in 0..self.height {
             for x in 0..self.width {
                 if self.trusted(x, y)
-                    && let Some(s) = self.value(Layer::Sigma, x, y)
+                    && let Some(s) = self.value(layer, x, y)
                 {
-                    max = max.max(2.0 * s);
+                    max = max.max(factor * s);
                 }
             }
         }
@@ -128,7 +143,9 @@ impl Grid {
                     Mode::Rings => self
                         .value(Layer::Phase, x, y)
                         .map(|p| cyclic(-p / std::f64::consts::PI)),
-                    Mode::Millimetres => self.value(Layer::Los, x, y).map(|v| diverging(v / range)),
+                    Mode::Millimetres => self
+                        .value(self.measure(), x, y)
+                        .map(|v| diverging(v / range)),
                     Mode::Relief => None,
                 };
                 let rgb = match colour {
@@ -179,6 +196,16 @@ mod tests {
         }
         assert_eq!(g.range_mm(), 0.0);
         assert!(g.margin_mm().is_nan());
+    }
+
+    #[test]
+    fn a_series_quotes_the_interval_of_its_rate() {
+        let mut g = flat(0.9);
+        g.layers[Layer::Sigma as usize] = encode(Layer::Sigma, &[1.0; 3]);
+        assert_eq!(g.margin_mm(), 2.0);
+        g.layers[Layer::Velocity as usize] = encode(Layer::Velocity, &[-20.0, 0.0, 10.0]);
+        g.layers[Layer::VelocityCi95 as usize] = encode(Layer::VelocityCi95, &[3.0, 6.0, 4.0]);
+        assert_eq!(g.margin_mm(), 6.0);
     }
 
     #[test]

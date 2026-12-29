@@ -15,5 +15,6 @@ crate-type = ["cdylib", "rlib"]
 # Only for the example that builds the demo scene, and its tests.
 [dev-dependencies]
 suelovivo-interferometry = { path = "../interferometry" }
+suelovivo-timeseries = { path = "../timeseries" }
 suelovivo-synth = { path = "../synth" }
 suelovivo-types = { path = "../types" }

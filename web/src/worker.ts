@@ -15,6 +15,8 @@ const send = (message: Response, transfer: Transferable[] = []) => postMessage(m
 
 let wasm: Exports;
 let manifest: Manifest;
+let scene: URL;
+const tiles = new Map<string, DataView>();
 
 async function get(url: URL): Promise<globalThis.Response> {
   const response = await fetch(url);
@@ -22,10 +24,43 @@ async function get(url: URL): Promise<globalThis.Response> {
   return response;
 }
 
+/** Downloads a gzipped file and checks its size. */
+async function bytes(url: URL, expected: number): Promise<ArrayBuffer> {
+  let data = await (await get(url)).arrayBuffer();
+  // Some servers already inflate .gz files; check the gzip magic number.
+  const head = new Uint8Array(data, 0, 2);
+  if (head[0] === 0x1f && head[1] === 0x8b) {
+    const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"));
+    data = await new globalThis.Response(stream).arrayBuffer();
+  }
+  if (data.byteLength !== expected) throw new Error(`${url.pathname}: wrong size`);
+  return data;
+}
+
+/** The history of one pixel, fetching only the tile that holds it. */
+async function history(x: number, y: number): Promise<number[] | undefined> {
+  const { series, days, width, height } = manifest;
+  if (!series || !days) return undefined;
+  const [tx, ty] = [Math.floor(x / series.tile), Math.floor(y / series.tile)];
+  const across = Math.min(series.tile, width - tx * series.tile);
+  const down = Math.min(series.tile, height - ty * series.tile);
+  const url = new URL(`series/${tx}_${ty}.i16.gz`, scene);
+  let tile = tiles.get(url.href);
+  if (!tile) {
+    tile = new DataView(await bytes(url, across * down * days.length * 2));
+    tiles.set(url.href, tile);
+  }
+  const at = (y - ty * series.tile) * across + (x - tx * series.tile);
+  return days.map((_, date) => {
+    const raw = tile.getInt16((date * across * down + at) * 2, true);
+    return raw === -32768 ? Number.NaN : raw * series.scale;
+  });
+}
+
 async function load(url: string): Promise<boolean> {
-  const base = new URL(url);
-  const bytes = await (await get(new URL("../../suelovivo.wasm", base))).arrayBuffer();
-  wasm = (await WebAssembly.instantiate(bytes)).instance.exports as unknown as Exports;
+  const base = (scene = new URL(url));
+  const module = await (await get(new URL("../../suelovivo.wasm", base))).arrayBuffer();
+  wasm = (await WebAssembly.instantiate(module)).instance.exports as unknown as Exports;
   manifest = (await (await get(base)).json()) as Manifest;
   const reason = refusal(manifest);
   if (reason) {
@@ -37,16 +72,8 @@ async function load(url: string): Promise<boolean> {
     LAYERS.map(async (name, index) => {
       const layer = manifest.layers[name];
       if (!layer) return;
-      const response = await get(new URL(`${layer.file}.gz`, base));
-      let data = await response.arrayBuffer();
-      // Some servers already inflate .gz files; check the gzip magic number.
-      const head = new Uint8Array(data, 0, 2);
-      if (head[0] === 0x1f && head[1] === 0x8b) {
-        const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"));
-        data = await new globalThis.Response(stream).arrayBuffer();
-      }
       const expected = manifest.width * manifest.height * (layer.dtype === "u8" ? 1 : 2);
-      if (data.byteLength !== expected) throw new Error(`${name}: wrong size`);
+      const data = await bytes(new URL(`${layer.file}.gz`, base), expected);
       // Ask for the pointer first: allocating can replace memory.buffer.
       const pointer = wasm.layer_buffer(index);
       new Uint8Array(wasm.memory.buffer, pointer, expected).set(new Uint8Array(data));
@@ -63,25 +90,37 @@ function draw(mode: Mode | "relief"): void {
   send({ type: mode === "relief" ? "relief" : "pixels", width: manifest.width, height: manifest.height, rgba }, [rgba]);
 }
 
-addEventListener("message", (event: MessageEvent<Request>) => {
-  const request = event.data;
-  const run = async () => {
-    if (request.type === "load") {
-      if (await load(request.url)) {
-        draw("relief");
-        draw(request.mode);
-      }
-    } else if (request.type === "mode") {
+async function handle(request: Request): Promise<void> {
+  if (request.type === "load") {
+    if (await load(request.url)) {
+      draw("relief");
       draw(request.mode);
-    } else {
-      const at = (index: number) => wasm.value(index, request.x, request.y);
-      send({
-        type: "reading",
-        x: request.x,
-        y: request.y,
-        reading: { los: at(1), sigma: at(2), coherence: at(3), height: at(4) },
-      });
     }
-  };
-  run().catch((error: unknown) => send({ type: "error", message: String(error) }));
+  } else if (request.type === "mode") {
+    draw(request.mode);
+  } else {
+    const at = (index: number) => wasm.value(index, request.x, request.y);
+    send({
+      type: "reading",
+      x: request.x,
+      y: request.y,
+      reading: {
+        los: at(1),
+        sigma: at(2),
+        coherence: at(3),
+        height: at(4),
+        velocity: at(5),
+        ci95: at(6),
+        series: await history(request.x, request.y),
+      },
+    });
+  }
+}
+
+// One at a time, so a scene being replaced never answers for the new one.
+let queue = Promise.resolve();
+addEventListener("message", (event: MessageEvent<Request>) => {
+  queue = queue
+    .then(() => handle(event.data))
+    .catch((error: unknown) => send({ type: "error", message: String(error) }));
 });

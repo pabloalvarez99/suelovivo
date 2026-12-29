@@ -140,6 +140,7 @@ fn main() {
         los_enu,
         attribution: Vec::new(),
         reference: Some((width / 5, height * 7 / 10, REFERENCE_M)),
+        stack: None,
         layers: vec![
             (Layer::Phase, product.phase.data),
             (Layer::Los, los),
