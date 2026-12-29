@@ -78,14 +78,15 @@ export function compare(lang: Lang, days: number[], series: number[], floor: num
 /**
  * The legend of the map. `painted` is the millimetre view, whose colours claim
  * a direction; the rings are the raw phase. A margin of zero is no measurement.
+ * A legend of rates always says that it was only tested in simulation.
  */
 export function legend(lang: Lang, manifest: Manifest, painted: boolean, isSeries: boolean, rangeMm: number, marginMm: number) {
   const t = TEXT[lang];
   const margin = marginMm > 0 ? number(lang, Math.ceil(marginMm)) : undefined;
   // Rings are drawn also in a scene that carries no margin at all (NaN).
-  if (painted ? margin === undefined : marginMm <= 0) return { text: isSeries ? t.noRateKey : t.noKey, bar: false, faint: false };
+  if (painted ? margin === undefined : marginMm <= 0) return { text: isSeries ? `${t.noRateKey} ${t.onlySim}` : t.noKey, bar: false, faint: false };
   if (!painted) return { text: t.ringsKey(ringMm(lang, manifest), margin), bar: true, faint: false };
-  if (!(rangeMm > 0)) return { text: t.noneStands, bar: false, faint: true };
+  if (!(rangeMm > 0)) return { text: isSeries ? `${t.noneStands} ${t.onlySim}` : t.noneStands, bar: false, faint: true };
   const range = number(lang, rangeMm);
   return { text: isSeries ? t.rateKey(range, margin!) : t.mmKey(range, margin), bar: true, faint: true };
 }
