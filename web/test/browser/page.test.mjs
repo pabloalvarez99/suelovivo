@@ -1,14 +1,14 @@
 // Drives the built page (dist/) in a headless Chromium over the DevTools protocol.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 // A URL path keeps its slashes on every system.
 import { normalize } from "node:path/posix";
 import { after, before, test } from "node:test";
 import { gzipSync } from "node:zlib";
+
+import { cdp, launch } from "./launch.mjs";
 
 const web = join(import.meta.dirname, "../..");
 const dist = join(web, "dist");
@@ -61,60 +61,9 @@ function slowServer({ latency, bytesPerSecond }) {
   return { server, sent: () => sent };
 }
 
-let url, binary, main;
-let next = 0;
-const waiting = new Map();
-
-function cdp(socket, method, params = {}, sessionId) {
-  const id = ++next;
-  socket.send(JSON.stringify({ id, method, params, sessionId }));
-  return new Promise((resolve, reject) => waiting.set(id, { resolve, reject }));
-}
-
-/** Starts a browser on a new profile, with `preferences` already set. */
-async function launch(preferences) {
-  const profile = mkdtempSync(join(tmpdir(), "suelovivo-"));
-  if (preferences) {
-    mkdirSync(join(profile, "Default"));
-    writeFileSync(join(profile, "Default", "Preferences"), JSON.stringify(preferences));
-  }
-  const flags = ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run"];
-  if (process.env.CI) flags.push("--no-sandbox");
-  // Its own process group, so that the helper processes die with it.
-  const chrome = spawn(binary, [...flags, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
-  const endpoint = await new Promise((resolve, reject) => {
-    let log = "";
-    chrome.stderr.on("data", (chunk) => {
-      log += chunk;
-      const found = log.match(/DevTools listening on (\S+)/);
-      if (found) resolve(found[1]);
-    });
-    chrome.on("exit", () => reject(new Error(`Chromium exited: ${log}`)));
-  });
-  const socket = new WebSocket(endpoint);
-  await new Promise((resolve) => socket.addEventListener("open", resolve));
-  socket.addEventListener("message", ({ data }) => {
-    const message = JSON.parse(data);
-    const call = waiting.get(message.id);
-    if (!call) return;
-    waiting.delete(message.id);
-    if (message.error) call.reject(new Error(message.error.message));
-    else call.resolve(message.result);
-  });
-  const stop = async () => {
-    socket.close();
-    const gone = new Promise((resolve) => chrome.on("exit", resolve));
-    process.kill(-chrome.pid);
-    await gone;
-    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-  };
-  return { socket, stop };
-}
+let url, main;
 
 before(async () => {
-  binary = [process.env.CHROME, "/usr/bin/chromium", "/usr/bin/google-chrome", "/usr/bin/chromium-browser"]
-    .find((path) => path && existsSync(path));
-  assert.ok(binary, "no Chromium or Chrome found: set CHROME to its path");
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   url = `http://127.0.0.1:${server.address().port}/`;
   main = await launch();
