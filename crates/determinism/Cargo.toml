@@ -1,0 +1,19 @@
+[package]
+name = "suelovivo-determinism"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+suelovivo-interferometry = { path = "../interferometry" }
+suelovivo-synth = { path = "../synth" }
+suelovivo-timeseries = { path = "../timeseries" }
+suelovivo-types = { path = "../types" }
