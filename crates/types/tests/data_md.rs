@@ -4,7 +4,10 @@
 use std::{collections::BTreeSet, fs, path::Path};
 
 /// Directories that hold nothing of ours to account for.
-const SKIP: [&str; 5] = [".git", "target", "node_modules", "dist", "web/public/data"];
+const SKIP: [&str; 3] = [".git", "dist", "web/public/data"];
+/// Build and package directories, skipped wherever they are: `crates/terreno`
+/// is a workspace of its own and `ci.sh` leaves a `target` inside it.
+const SKIP_ANYWHERE: [&str; 2] = ["target", "node_modules"];
 /// Extensions of files that carry data wherever they are.
 const DATA: [&str; 14] = [
     "tif", "tiff", "xml", "png", "jpg", "webp", "csv", "bin", "nc", "zip", "eof", "tenv3",
@@ -18,7 +21,9 @@ fn files(root: &Path, dir: &Path, into: &mut BTreeSet<String>) {
         let path = entry.expect("readable entry").path();
         let name = path.strip_prefix(root).expect("inside the root");
         let name = name.to_str().expect("UTF-8 path").replace('\\', "/");
-        if SKIP.contains(&name.as_str()) {
+        let own = path.file_name().expect("a name");
+        let built = path.is_dir() && SKIP_ANYWHERE.iter().any(|d| own == *d);
+        if built || SKIP.contains(&name.as_str()) {
             continue;
         }
         if path.is_dir() {
@@ -112,5 +117,26 @@ fn both_kinds_of_mistake_are_caught() {
     assert_eq!(
         problems("Only `crates/y.rs`.", &files),
         ["does not name this data file: a/tests/data/x.tif"]
+    );
+}
+
+#[test]
+fn what_a_build_leaves_behind_is_not_data_of_ours() {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("data-md-walk");
+    for name in [
+        "target/a.bin",
+        "crates/terreno/target/debug/b.bin",
+        "web/node_modules/c.png",
+        "crates/x/tests/data/d.tif",
+    ] {
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().expect("a folder")).expect("folders");
+        fs::write(path, []).expect("a file");
+    }
+    let mut found = BTreeSet::new();
+    files(&root, &root, &mut found);
+    assert_eq!(
+        found.into_iter().collect::<Vec<_>>(),
+        ["crates/x/tests/data/d.tif"]
     );
 }

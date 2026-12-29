@@ -6,7 +6,7 @@
   "rust:suelovivo-sar": 17,
   "rust:suelovivo-synth": 16,
   "rust:suelovivo-timeseries": 18,
-  "rust:suelovivo-types": 2,
+  "rust:suelovivo-types": 3,
   "rust:suelovivo-unwrap": 10,
   "rust:terreno-cog": 6,
   "rust:terreno-height": 4,
