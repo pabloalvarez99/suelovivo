@@ -49,9 +49,12 @@ pass every 12 days, atmosphere 3 mm rms per pass:
 | 12 | 94.1 % | 5.3 % | 15 % | 46 % | 94 % |
 | 24 | 93.9 % | 6.6 % | 43 % | 98 % | 94 % |
 
-The interval does not include atmosphere correlated in time, a seasonal or
-terrain-bound delay, or errors of the reference area: the simulator has none of
-the first two, so real data will do worse.
+The interval does not include a seasonal or terrain-bound delay, motion that
+changes with the seasons, atmosphere correlated in time, or errors of the
+reference area. Seasonal air and seasonal motion were added on purpose and the
+interval fails: down to 74 % of all points, and 20 % inside the moving patch
+([docs/margin-attack.md](../../docs/margin-attack.md)). The figures above hold
+for steady motion without seasons only.
 
 ## From wrapped pairs
 
