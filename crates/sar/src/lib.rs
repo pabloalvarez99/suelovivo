@@ -2,6 +2,8 @@
 
 pub mod annotation;
 pub mod calibration;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod dem;
 pub mod fetch;
 pub mod geodesy;
 pub mod orbit;
