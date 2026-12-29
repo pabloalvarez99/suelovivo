@@ -52,6 +52,8 @@ function paint(): void {
   el("margin-note").hidden = !reading || !manifest?.layers.los;
   el("view").hidden = !manifest?.layers.los;
   el("legend").dataset["mode"] = mode;
+  // With no map there is nothing to tap and no colours to explain.
+  for (const id of ["reading", "legend"]) el(id).hidden = failed !== undefined;
   if (!manifest) return;
   el("title").textContent = manifest.title[lang];
   el("synthetic").hidden = manifest.kind !== "synthetic";

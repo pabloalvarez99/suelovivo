@@ -18,7 +18,7 @@ image has been processed yet.
 
 ## Run it
 
-Needs stable Rust with the `wasm32-unknown-unknown` target and Node 22.
+Needs stable Rust with the `wasm32-unknown-unknown` target and Node 22.18 or newer.
 
 ```sh
 cd web

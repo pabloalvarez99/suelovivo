@@ -7,8 +7,13 @@ import { refusal } from "../src/gate.ts";
 const data = new URL("../public/data/", import.meta.url);
 const published = readdirSync(data).map((name) => JSON.parse(readFileSync(new URL(`${name}/scene.json`, data))));
 const good = published[0];
+const margins = {
+  los: { file: "los.i16", dtype: "i16", scale: 0.1, offset: 0 },
+  sigma: { file: "sigma.u16", dtype: "u16", scale: 0.1, offset: 0 },
+};
 const real = {
   ...good,
+  layers: { ...good.layers, ...margins },
   kind: "observed",
   validation: "gps+geologist",
   dates: ["2015-08-24T10:00:00Z", "2015-09-17T10:00:00Z"],
@@ -27,6 +32,8 @@ test("unvalidated or unsourced observations are refused", () => {
     assert.notEqual(refusal({ ...real, ...change }), null, JSON.stringify(change));
   }
   assert.notEqual(refusal({ ...good, kind: "measured" }), null);
+  // Rings alone carry no margin.
+  assert.notEqual(refusal({ ...real, layers: good.layers }), null);
 });
 
 test("a scene encoded differently is refused, not misread", () => {
