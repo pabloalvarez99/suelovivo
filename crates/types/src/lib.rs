@@ -93,6 +93,11 @@ pub struct TopsBurst {
     pub fm_rate: RangePolynomial,
     /// Doppler centroid, Hz.
     pub doppler_centroid: RangePolynomial,
+    /// Azimuth time of the middle of the whole burst, s. A crop keeps the
+    /// burst's value.
+    pub mid_time: f64,
+    /// Two-way range time of the reference column of the swath, s.
+    pub mid_range_time: f64,
 }
 
 /// A focused single-look complex image.
