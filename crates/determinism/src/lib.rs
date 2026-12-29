@@ -21,11 +21,14 @@ impl Hash {
     }
     fn floats(&mut self, values: &[f32]) {
         for v in values {
+            // The sign and payload of a NaN are up to the hardware.
+            let v = if v.is_nan() { f32::NAN } else { *v };
             self.bytes(&v.to_bits().to_le_bytes());
         }
     }
     fn doubles(&mut self, values: &[f64]) {
         for v in values {
+            let v = if v.is_nan() { f64::NAN } else { *v };
             self.bytes(&v.to_bits().to_le_bytes());
         }
     }
@@ -103,6 +106,7 @@ pub fn digest() -> u64 {
     }
     hash.floats(&series.velocity.data);
     hash.floats(&series.velocity_sigma.data);
+    hash.floats(&series.velocity_ci95.data);
     hash.0
 }
 
