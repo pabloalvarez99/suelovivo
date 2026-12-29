@@ -104,6 +104,28 @@ impl Grid {
         max
     }
 
+    /// Widest 95 % margin among coherent pixels of what is drawn, mm (mm per
+    /// year for a series): no value on the map is less certain than this. NaN
+    /// if the scene carries no margin.
+    pub fn margin_mm(&self) -> f64 {
+        // A rate comes with its interval; a displacement with one sigma.
+        let (layer, factor) = match self.measure() {
+            Layer::Velocity => (Layer::VelocityCi95, 1.0),
+            _ => (Layer::Sigma, 2.0),
+        };
+        let mut max = f64::NAN;
+        for y in 0..self.height {
+            for x in 0..self.width {
+                if self.trusted(x, y)
+                    && let Some(s) = self.value(layer, x, y)
+                {
+                    max = max.max(factor * s);
+                }
+            }
+        }
+        max
+    }
+
     fn trusted(&self, x: usize, y: usize) -> bool {
         self.value(Layer::Coherence, x, y)
             .is_some_and(|c| c >= MIN_COHERENCE)
@@ -173,6 +195,17 @@ mod tests {
             assert!(px[0] == px[1] && px[1] == px[2]);
         }
         assert_eq!(g.range_mm(), 0.0);
+        assert!(g.margin_mm().is_nan());
+    }
+
+    #[test]
+    fn a_series_quotes_the_interval_of_its_rate() {
+        let mut g = flat(0.9);
+        g.layers[Layer::Sigma as usize] = encode(Layer::Sigma, &[1.0; 3]);
+        assert_eq!(g.margin_mm(), 2.0);
+        g.layers[Layer::Velocity as usize] = encode(Layer::Velocity, &[-20.0, 0.0, 10.0]);
+        g.layers[Layer::VelocityCi95 as usize] = encode(Layer::VelocityCi95, &[3.0, 6.0, 4.0]);
+        assert_eq!(g.margin_mm(), 6.0);
     }
 
     #[test]

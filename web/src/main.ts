@@ -19,6 +19,7 @@ let mode: Mode = "rings";
 let example: "demo" | "series" = "demo";
 let manifest: Manifest | undefined;
 let rangeMm = 0;
+let marginMm = Number.NaN;
 let point: { x: number; y: number } | undefined;
 let reading: Reading | undefined;
 let failed: "failed" | "refused" | undefined;
@@ -96,11 +97,13 @@ function paint(): void {
     el("zone").style.width = `${((2 * zone.radius_m) / (manifest.width * manifest.pixel_m)) * 100}%`;
   }
   el("synthetic").hidden = manifest.kind !== "synthetic";
+  // A scene with rings alone has no measured margin to quote.
+  const margin = Number.isFinite(marginMm) ? number(Math.ceil(marginMm)) : undefined;
   el("key").textContent = isSeries
-    ? t.rateKey(number(rangeMm))
+    ? t.rateKey(number(rangeMm), margin!)
     : mode === "rings"
-      ? t.ringsKey(ringMm())
-      : t.mmKey(number(rangeMm));
+      ? t.ringsKey(ringMm(), margin)
+      : t.mmKey(number(rangeMm), margin!);
   el("key-order").hidden = isSeries || mode !== "rings";
   el("when").textContent = manifest.dates.length
     ? manifest.dates.map((d) => `${d.slice(0, 16).replace("T", " ")} UTC`).join(" → ")
@@ -142,6 +145,7 @@ worker.addEventListener("message", (event: MessageEvent<Response>) => {
   if (message.type === "scene") {
     manifest = message.manifest;
     rangeMm = message.rangeMm;
+    marginMm = message.marginMm;
     // The mode may have been changed while the scene was loading.
     post({ type: "mode", mode: manifest.version === 2 ? "mm" : mode });
   } else if (message.type === "relief") {
