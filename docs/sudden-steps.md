@@ -10,6 +10,14 @@ ground does. No processing of one viewing geometry can tell them apart. With 3,
 (`cargo run --release -p suelovivo-timeseries --example steps -- 2 <dates>`,
 phase-only simulation). More dates do not help.
 
+## Limit: a second orbit does not find most of them
+
+Looking from a second orbit with another incidence does **not** discover most
+hidden steps. With 3 mm rms of delay per date, the best case tried found 10 %
+of a two-cycle step and every other case about 1 %, close to its own false
+alarms (table below). A sudden step that reads as still should be assumed to
+stay that way, with one orbit or two.
+
 ## Rules fixed before measuring
 
 Written and committed before the programs that apply them were run. Nothing in
