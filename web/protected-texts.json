@@ -18,10 +18,16 @@
       "en": "It does not predict collapses or say whether your home is safe: seeing no movement here does not mean you are safe."
     },
     {
-      "kind": "two-dates",
-      "selector": "#two-dates",
-      "es": "Con dos fechas, un hundimiento brusco puede verse igual que un suelo quieto. Por eso no ver movimiento aquí no significa estar a salvo.",
-      "en": "With two dates, a sudden subsidence can look the same as ground that is still. So seeing no movement here does not mean you are safe."
+      "kind": "sudden",
+      "selector": "#sudden",
+      "es": "Un hundimiento brusco entre dos pasadas puede verse como suelo quieto, o mucho más chico de lo que fue, aunque tengas muchas fechas.",
+      "en": "A sudden subsidence between two passes can look like still ground, or much smaller than it was, even if you have many dates."
+    },
+    {
+      "kind": "no-alarm",
+      "selector": "#no-alarm",
+      "es": "Esto no avisa un derrumbe repentino.",
+      "en": "This does not warn of a sudden collapse."
     },
     {
       "kind": "unvalidated",
