@@ -98,6 +98,7 @@ dependencies = [
  "suelovivo-sar",
  "suelovivo-synth",
  "suelovivo-types",
+ "suelovivo-unwrap",
 ]
 
 [[package]]

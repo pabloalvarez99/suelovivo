@@ -53,6 +53,63 @@ The interval does not include atmosphere correlated in time, a seasonal or
 terrain-bound delay, or errors of the reference area: the simulator has none of
 the first two, so real data will do worse.
 
+## From wrapped pairs
+
+`invert_wrapped` unwraps each pair (`suelovivo-unwrap`), keeps only the region
+that holds the ground known to be still, inverts, and withholds what it cannot
+know: no history where a triplet fails to close, no rate where the last date is
+unresolved. Unknown is NaN, never zero.
+
+A sharp step through the middle of a grid, moved half 4608 pixels, 4 seeds, 8
+dates every 12 days (`cargo run --release -p suelovivo-timeseries --example
+steps -- 4`). One cycle is 28 mm.
+
+| step, in cycles | unknown or a triplet fails | right | silently wrong | of all, reads as still |
+|---|---|---|---|---|
+| 0.3 every 12 days | 100 % | 0 % | 0 % | 0 % |
+| 1 or 2 every 12 days | 0 % | 0 % | 100 % | 99.6 % |
+| 1.7 or 2.35 every 12 days | 100 % | 0 % | 0 % | 0 % |
+| 1.85 or 2.15 every 12 days | 0 % | 0 % | 100 % | 0 % (wrong rate) |
+| 0.3 all at once | 0 % | 100 % | 0 % | 0 % |
+| 1 or 2 all at once | 0 % | 0 % | 100 % | 99.6 % |
+| 1.7 or 2.35 all at once | 0 % | 0 % | 100 % | under 1 % (wrong rate) |
+| 1.85 or 2.15 all at once | 0 % | 0 % | 100 % | 44 to 46 % |
+
+Triplets catch a step only when pairs of different spans wrap it differently. A
+whole number of cycles leaves every wrapped phase as still ground does, so no
+processing of these phases can tell them apart. A collapse between two passes
+is measured alike by every pair that spans it, so triplets never see it.
+
+A narrow bowl that sinks between two passes, on simulated SAR
+(`cargo run --release -p suelovivo-timeseries --example unwrap_errors -- 20`).
+"Wrong" is a published pixel off by a whole cycle; "kept" is the share that
+gets a value at all.
+
+20 scenes per row
+
+| sank, cm | temporal coherence | kept | wrong among kept | scenes with any wrong | near the bowl: kept | near the bowl: wrong among kept | near the bowl: wrong without unwrapping |
+|---|---|---|---|---|---|---|---|
+| 0 | 0.9 | 96.9 % | 0.000 % | 0/20 | 100.0 % | 0.000 % | 0.0 % |
+| 2 | 0.9 | 96.9 % | 0.000 % | 0/20 | 100.0 % | 0.000 % | 12.9 % |
+| 5 | 0.9 | 96.9 % | 0.000 % | 0/20 | 100.0 % | 0.000 % | 57.3 % |
+| 10 | 0.9 | 96.2 % | 0.000 % | 0/20 | 93.0 % | 0.000 % | 90.2 % |
+| 14 | 0.9 | 91.6 % | 0.000 % | 0/20 | 47.8 % | 0.000 % | 99.2 % |
+| 17 | 0.9 | 89.6 % | 0.000 % | 0/20 | 29.2 % | 0.000 % | 100.0 % |
+| 20 | 0.9 | 88.4 % | 0.000 % | 0/20 | 18.7 % | 0.000 % | 100.0 % |
+| 30 | 0.9 | 85.9 % | 0.000 % | 0/20 | 2.6 % | 0.000 % | 100.0 % |
+| 0 | 0.6 | 83.7 % | 0.000 % | 0/20 | 86.8 % | 0.000 % | 0.0 % |
+| 2 | 0.6 | 83.6 % | 0.000 % | 0/20 | 85.9 % | 0.000 % | 12.8 % |
+| 5 | 0.6 | 82.8 % | 0.000 % | 0/20 | 79.0 % | 0.000 % | 57.2 % |
+| 10 | 0.6 | 78.2 % | 0.000 % | 0/20 | 36.9 % | 0.000 % | 90.0 % |
+| 14 | 0.6 | 75.7 % | 0.000 % | 0/20 | 15.4 % | 0.000 % | 99.0 % |
+| 17 | 0.6 | 74.6 % | 0.000 % | 0/20 | 7.7 % | 0.000 % | 100.0 % |
+| 20 | 0.6 | 73.7 % | 0.000 % | 0/20 | 3.8 % | 0.000 % | 100.0 % |
+| 30 | 0.6 | 71.5 % | 0.000 % | 0/20 | 0.1 % | 0.000 % | 100.0 % |
+
+None of the published pixels was a cycle off in these runs. The price is
+coverage: the harder the ground moves, the less of it gets a value. This is one
+shape and noise simulated here, not a bound for real images.
+
 ## What no margin covers
 
 The interval is the noise left once the whole cycles are right. A cycle belonging

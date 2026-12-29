@@ -76,6 +76,21 @@ fn main() {
         }
     }
     println!("common component {count}/{total} reference pixels");
+    let n = reference.len();
+    let count_if = |f: &dyn Fn(usize) -> bool| (0..n).filter(|&i| f(i)).count();
+    let signal = load("corr.f32").iter().filter(|c| **c > 0.0).count();
+    let theirs_known = |i: usize| components[i] > 0.0;
+    let ours_known = |i: usize| out.component.data[i] != 0;
+    println!("raster {n} pixels, {signal} with coherence above zero");
+    println!(
+        "not compared: {} unknown here, {} in another pair of components",
+        count_if(&|i| theirs_known(i) && !ours_known(i)),
+        count_if(&|i| theirs_known(i) && ours_known(i) && !same(i)),
+    );
+    println!(
+        "given here and not labeled by SNAPHU: {}",
+        count_if(&|i| !theirs_known(i) && ours_known(i))
+    );
     println!("integer disagreement {errors}/{count} pixels, {shifts}/{edges} gradients");
     println!(
         "fractional phase disagreement {:.4} rad RMS",
