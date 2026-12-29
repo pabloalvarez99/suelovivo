@@ -14,13 +14,36 @@ Terms read at the source on 2026-12-28:
 
 ## Files in this repository
 
-`crates/sar/tests/data/s1b-iw1-vv-20210401.xml`: annotation of a real
-Sentinel-1B IW1 SLC (2021-04-01, Alps), cut down with `trim.py` beside it.
-Contains modified Copernicus Sentinel data 2021. Taken from the test data of
+Every data file, one by one. The date is the day it entered this repository.
+A test (`crates/types/tests/data_md.rs`) fails if this document names a file
+that is not here, or misses a data file that is.
+
+| File | Origin | Date | Licence | Redistribute | Attribution |
+|---|---|---|---|---|---|
+| `crates/sar/tests/data/s1b-iw1-vv-20210401.xml` | ESA annotation, through xarray-sentinel, cut down (below) | 2026-12-28 | Sentinel data terms; copy taken under Apache-2.0 | yes, also modified | `Contains modified Copernicus Sentinel data 2021`, and the two files below |
+| `crates/sar/tests/data/LICENSE-Apache-2.0` | xarray-sentinel, unchanged | 2026-12-29 | licence text | yes, verbatim | none |
+| `crates/sar/tests/data/NOTICE.md` | written here | 2026-12-29 | MIT | yes | none |
+| `crates/sar/tests/data/trim.py` | written here | 2026-12-28 | MIT | yes | the MIT notice |
+| `crates/terreno/crates/cog/tests/data/f32_big_endian.tif` | synthetic: `crates/terreno/scripts/make_fixtures.py`, written with GDAL | 2026-12-28 | MIT (`crates/terreno/LICENSE`) | yes | the MIT notice |
+| `crates/terreno/crates/cog/tests/data/f32_deflate.tif` | synthetic: `crates/terreno/scripts/make_fixtures.py`, written with GDAL | 2026-12-28 | MIT (`crates/terreno/LICENSE`) | yes | the MIT notice |
+| `crates/terreno/crates/cog/tests/data/f32_plain.tif` | synthetic: `crates/terreno/scripts/make_fixtures.py`, written with GDAL | 2026-12-28 | MIT (`crates/terreno/LICENSE`) | yes | the MIT notice |
+| `crates/terreno/crates/cog/tests/data/f64_deflate.tif` | synthetic: `crates/terreno/scripts/make_fixtures.py`, written with GDAL | 2026-12-28 | MIT (`crates/terreno/LICENSE`) | yes | the MIT notice |
+| `crates/terreno/crates/cog/tests/data/i16_deflate.tif` | synthetic: `crates/terreno/scripts/make_fixtures.py`, written with GDAL | 2026-12-28 | MIT (`crates/terreno/LICENSE`) | yes | the MIT notice |
+| `crates/terreno/crates/cog/tests/data/i16_nodata.tif` | synthetic: `crates/terreno/scripts/make_fixtures.py`, written with GDAL | 2026-12-28 | MIT (`crates/terreno/LICENSE`) | yes | the MIT notice |
+| `crates/terreno/crates/cog/tests/data/i16_plain_big_endian.tif` | synthetic: `crates/terreno/scripts/make_fixtures.py`, written with GDAL | 2026-12-28 | MIT (`crates/terreno/LICENSE`) | yes | the MIT notice |
+| `crates/terreno/crates/cog/tests/data/i16_sparse.tif` | synthetic: `crates/terreno/scripts/make_fixtures.py`, written with GDAL | 2026-12-28 | MIT (`crates/terreno/LICENSE`) | yes | the MIT notice |
+| `crates/terreno/crates/cog/tests/data/i32_deflate.tif` | synthetic: `crates/terreno/scripts/make_fixtures.py`, written with GDAL | 2026-12-28 | MIT (`crates/terreno/LICENSE`) | yes | the MIT notice |
+| `crates/terreno/crates/cog/tests/data/u16_big_endian_bigtiff.tif` | synthetic: `crates/terreno/scripts/make_fixtures.py`, written with GDAL | 2026-12-28 | MIT (`crates/terreno/LICENSE`) | yes | the MIT notice |
+| `crates/terreno/crates/cog/tests/data/u16_deflate.tif` | synthetic: `crates/terreno/scripts/make_fixtures.py`, written with GDAL | 2026-12-28 | MIT (`crates/terreno/LICENSE`) | yes | the MIT notice |
+| `crates/terreno/crates/cog/tests/data/u8_deflate.tif` | synthetic: `crates/terreno/scripts/make_fixtures.py`, written with GDAL | 2026-12-28 | MIT (`crates/terreno/LICENSE`) | yes | the MIT notice |
+| `crates/terreno/crates/cog/tests/data/u8_lzw.tif` | synthetic: `crates/terreno/scripts/make_fixtures.py`, written with GDAL | 2026-12-28 | MIT (`crates/terreno/LICENSE`) | yes | the MIT notice |
+
+`crates/sar/tests/data/s1b-iw1-vv-20210401.xml` is the annotation of a real Sentinel-1B IW1 SLC
+(2021-04-01, Alps), taken from the test data of
 [xarray-sentinel](https://github.com/bopen/xarray-sentinel) (Apache-2.0),
-commit `1034e4a971d02e52110b64431da0d0e5b9c77101`, on 2026-12-28. The licence text
-and the list of what was removed are beside the file, in `LICENSE-Apache-2.0`
-and `NOTICE.md`.
+commit `1034e4a971d02e52110b64431da0d0e5b9c77101`, and cut down with
+`crates/sar/tests/data/trim.py`. The licence text and the list of what was removed are beside
+it, in `crates/sar/tests/data/LICENSE-Apache-2.0` and `crates/sar/tests/data/NOTICE.md`.
 
 ## Sources the code downloads (cached outside the repository)
 
