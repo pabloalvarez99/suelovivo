@@ -21,5 +21,5 @@ scene, AMD Ryzen 7 7700X (16 threads), 2026-12-28:
 
 The machine was busy with other work (load average 16 to 20), so the times are
 upper bounds and the thread rows do not show how it scales. Peak memory grows
-with size, about 230 bytes per pixel: a full burst (about 1500 x 21000) would
+with size, about 240 bytes per pixel: a full burst (about 1500 x 21000) would
 need roughly 7 GiB (extrapolated, not run).
