@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { curve } from "../src/curve.ts";
+import { between, curve } from "../src/curve.ts";
 import { refusal } from "../src/gate.ts";
 
 const data = new URL("../public/data/", import.meta.url);
@@ -69,4 +69,12 @@ test("refuses a series it cannot read or that is not simulated", () => {
   assert.notEqual(refusal({ ...series, reference: null }), null);
   const real = { kind: "observed", validation: "gps+geologist", dates: ["a", "b"], attribution: ["x"] };
   assert.notEqual(refusal({ ...series, ...real }), null);
+});
+
+test("the change between two dates carries the margin of both", () => {
+  const values = [0, 3, Number.NaN, -9];
+  const floor = [0, 3, 3, 4];
+  assert.deepEqual(between(values, floor, 0, 1), { moved: 3, margin: 6 });
+  assert.deepEqual(between(values, floor, 1, 3), { moved: -12, margin: 10 });
+  assert.equal(between(values, floor, 1, 2), undefined);
 });

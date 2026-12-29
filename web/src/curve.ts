@@ -46,3 +46,13 @@ export function curve(days: number[], values: number[], floor: number[], width: 
   close();
   return { line, band, zero: height / 2, limit };
 }
+
+/**
+ * Movement from date `a` to date `b`, mm, with a margin that is at least the
+ * two dates' 2σ floors added in quadrature. `undefined` if either is missing.
+ */
+export function between(values: number[], floor: number[], a: number, b: number) {
+  const moved = values[b]! - values[a]!;
+  if (!Number.isFinite(moved)) return undefined;
+  return { moved, margin: 2 * Math.hypot(floor[a]!, floor[b]!) };
+}

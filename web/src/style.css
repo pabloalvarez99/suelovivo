@@ -102,3 +102,8 @@ figure { min-width: 0; }
 #limits, #unvalidated, .official { font-size: 0.95rem; }
 .hatch { display: inline-block; width: 1.5rem; height: 0.9rem; vertical-align: middle; border: 1px solid var(--rule); background: repeating-linear-gradient(135deg, #afafaf 0 4px, #4f4f4f 4px 6px); }
 .days { display: flex; justify-content: space-between; }
+.span { border: 0; border-top: 1px solid var(--rule); margin: 0.5rem 0; padding: 0.5rem 0 0; min-width: 0; }
+.span legend { font-weight: 600; padding: 0; }
+.span label { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
+.span input { flex: 1 1 8rem; min-width: 0; accent-color: var(--link); }
+#history-marks { fill: none; stroke: var(--link); stroke-width: 1.5; }

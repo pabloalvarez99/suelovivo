@@ -129,7 +129,22 @@ const problem = (selector) => `(() => {
   const box = node.getBoundingClientRect();
   if (box.width < 40 || box.height < 10) return "has no room to be read";
   if (box.left < 0 || box.right > document.documentElement.clientWidth + 0.5) return "runs off the side";
-  if (parseFloat(getComputedStyle(node).fontSize) < 12) return "is too small";
+  const style = getComputedStyle(node);
+  if (parseFloat(style.fontSize) < 12) return "is too small";
+  // Text in no colour, or in the colour of what is behind it, cannot be read.
+  const paint = (css) => css.match(/[\\d.]+/g).map(Number);
+  let behind = node;
+  while (behind && paint(getComputedStyle(behind).backgroundColor)[3] === 0) behind = behind.parentElement;
+  const [ink, ground] = [paint(style.color), paint(getComputedStyle(behind ?? document.documentElement).backgroundColor)];
+  const light = (c) => [0, 1, 2].reduce((sum, i) => {
+    const v = c[i] / 255;
+    return sum + [0.2126, 0.7152, 0.0722][i] * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  }, 0);
+  const [lo, hi] = [light(ink), light(ground)].sort((a, b) => a - b);
+  if ((ink[3] ?? 1) < 0.9 || (hi + 0.05) / (lo + 0.05) < 4.5) return "lacks contrast";
+  for (let n = node; n && n !== document.body; n = n.parentElement) {
+    if (getComputedStyle(n).overflow !== "visible" && (n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1)) return "is cut off";
+  }
   for (const what of ${JSON.stringify(guarded.warnsAbout)}) {
     const target = document.querySelector(what);
     if (target?.checkVisibility() && box.bottom > target.getBoundingClientRect().top) return "sits below " + what;
@@ -189,6 +204,28 @@ test("text at 200 % on a 320 px screen needs no sideways scrolling", async () =>
       assert.ok(width <= 320, `${lang} ${example}: page is ${width} px wide: ${wide.join(" ")}`);
     }
   }
+  await page.close();
+});
+
+test("a span of the series is told in words, with its margin", async () => {
+  const page = await open(screens.phone);
+  await page.speak("es");
+  await page.run('document.getElementById("example-series").click()');
+  await page.until('document.getElementById("key").textContent.length > 0 && !document.getElementById("status").textContent');
+  await page.run(`{
+    const map = document.getElementById("map"), box = map.getBoundingClientRect();
+    map.dispatchEvent(new MouseEvent("click", { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }));
+  }`);
+  await page.until('document.getElementById("moved").textContent.length > 0');
+  const said = () => page.run('document.getElementById("moved").textContent');
+  const move = (id, value) =>
+    page.run(`{ const n = document.getElementById("${id}"); n.value = "${value}"; n.dispatchEvent(new Event("input")); }`);
+  assert.match(await said(), /^Del día 0 al 360, .* se acercó \d+ mm al satélite \(margen: al menos ±\d+ mm\)/);
+  await move("from", 15);
+  await move("to", 16);
+  assert.match(await said(), /^Del día 180 al 192 no se distingue .* margen de ±\d+ mm/);
+  await move("to", 15);
+  assert.equal(await said(), "Elige dos fechas distintas.");
   await page.close();
 });
 
