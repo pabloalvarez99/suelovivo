@@ -9,10 +9,14 @@
 //!
 //! Each seed is one synthetic history: three bowls of 5, 10 and 20 mm/year, a
 //! pass every 12 days for three years, new atmosphere and noise on every pass.
+//! `DUMP=dir` also writes the observations, the truth and the results, for
+//! `scripts/compare_mintpy.py`.
+//!
 //! The margin is computed from the series alone: nothing the simulator
 //! injected is given to it.
 
 use std::f64::consts::PI;
+use std::path::{Path, PathBuf};
 use suelovivo_interferometry::{GeometryMap, interferogram, resample_secondary};
 use suelovivo_sar::dem::{self, Area};
 use suelovivo_synth::{Acquisition, Atmosphere, Deformation, History, Scene, copiapo};
@@ -39,7 +43,7 @@ struct Tally {
     seen: [(usize, usize); 3],
     covered: (usize, usize),
     false_alarms: (usize, usize),
-    half_width: f64,
+    half_widths: Vec<f64>,
     /// Points with a rate but no margin, left out of every figure above.
     no_margin: (usize, usize),
     error2: f64,
@@ -54,8 +58,24 @@ fn percent(t: (usize, usize)) -> f64 {
     100.0 * t.0 as f64 / t.1 as f64
 }
 
+fn median(values: &[f64]) -> f64 {
+    let mut sorted = values.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    sorted.get(sorted.len() / 2).copied().unwrap_or(f64::NAN)
+}
+
 fn passes_within(days: &[f64], months: f64) -> usize {
     days.iter().take_while(|&&d| d <= months * MONTH).count()
+}
+
+/// Little-endian samples, one part after the other.
+fn write(path: &Path, parts: &[&[f32]]) {
+    let bytes: Vec<u8> = parts
+        .iter()
+        .flat_map(|p| p.iter())
+        .flat_map(|v| v.to_le_bytes())
+        .collect();
+    std::fs::write(path, bytes).expect("dump file");
 }
 
 fn run(seed: u64, atmosphere: f64, steps: &[usize], days: &[f64], tallies: &mut [Tally; 5]) {
@@ -135,6 +155,7 @@ fn run(seed: u64, atmosphere: f64, steps: &[usize], days: &[f64], tallies: &mut 
             );
         }
     }
+    let scene_wavelength = images[0].geometry.wavelength;
     let away = |k: usize, (e, n): (f64, f64)| (ground[k].0 - e).hypot(ground[k].1 - n);
     let still = Raster {
         width,
@@ -171,6 +192,44 @@ fn run(seed: u64, atmosphere: f64, steps: &[usize], days: &[f64], tallies: &mut 
         }
     }
 
+    let dump = std::env::var_os("DUMP").map(|d| PathBuf::from(d).join(format!("seed{seed}")));
+    if let Some(dir) = &dump {
+        std::fs::create_dir_all(dir).expect("dump directory");
+        // 0: reference area; bit 1: far from every bowl; bits 2 to 4: a bowl.
+        let marks: Vec<u8> = (0..width * height)
+            .map(|k| {
+                let mut mark = 0;
+                if BOWLS.iter().all(|&(e, n, _)| away(k, (e, n)) > 600.0) {
+                    mark |= 2;
+                }
+                for (b, &(e, n, _)) in BOWLS.iter().enumerate() {
+                    if away(k, (e, n)) < 100.0 {
+                        mark |= 4 << b;
+                    }
+                }
+                mark | u8::from(still.data[k])
+            })
+            .collect();
+        std::fs::write(dir.join("marks.u8"), marks).expect("marks");
+        write(&dir.join("rate.f32"), &[&rate.data]);
+        let all = |rasters: &[Raster<f32>]| {
+            rasters
+                .iter()
+                .flat_map(|r| r.data.iter().copied())
+                .collect::<Vec<_>>()
+        };
+        write(&dir.join("observations.f32"), &[&all(&observations)]);
+        write(&dir.join("coherence.f32"), &[&all(&coherence)]);
+        let mut meta = format!("{width} {height} {} {}\n", scene_wavelength, days.len());
+        for day in days {
+            meta += &format!("{day}\n");
+        }
+        for p in &pairs {
+            meta += &format!("{} {}\n", p.first, p.second);
+        }
+        std::fs::write(dir.join("meta.txt"), meta).expect("meta");
+    }
+
     for (&months, tally) in MONTHS.iter().zip(tallies) {
         let length = passes_within(days, months);
         let count = pairs.iter().take_while(|p| p.second < length).count();
@@ -182,6 +241,12 @@ fn run(seed: u64, atmosphere: f64, steps: &[usize], days: &[f64], tallies: &mut 
             &observations[..count],
             &coherence[..count],
         );
+        if let Some(dir) = &dump {
+            write(
+                &dir.join(format!("months{months}.f32")),
+                &[&series.velocity.data, &series.velocity_ci95.data],
+            );
+        }
         for j in 4..height - 4 {
             for i in 3..width - 3 {
                 let k = j * width + i;
@@ -196,7 +261,7 @@ fn run(seed: u64, atmosphere: f64, steps: &[usize], days: &[f64], tallies: &mut 
                     continue;
                 }
                 add(&mut tally.covered, (got - want).abs() <= ci);
-                tally.half_width += ci;
+                tally.half_widths.push(ci);
                 tally.error2 += (got - want).powi(2);
                 let quiet = BOWLS.iter().all(|&(e, n, _)| away(k, (e, n)) > 600.0);
                 if quiet {
@@ -242,7 +307,7 @@ fn main() {
         first + seeds - 1
     );
     println!(
-        "| passes | months | 5 mm/yr seen | 10 mm/yr seen | 20 mm/yr seen | false alarms | truth inside the 95 % interval | mean half width, mm/yr | rate RMS error, mm/yr | no margin |"
+        "| passes | months | 5 mm/yr seen | 10 mm/yr seen | 20 mm/yr seen | false alarms | truth inside the 95 % interval | median half width, mm/yr | rate RMS error, mm/yr | no margin |"
     );
     println!("|---|---|---|---|---|---|---|---|---|---|");
     for (&months, t) in MONTHS.iter().zip(&tallies) {
@@ -255,7 +320,7 @@ fn main() {
             percent(t.seen[2]),
             percent(t.false_alarms),
             percent(t.covered),
-            t.half_width / n * 1e3,
+            median(&t.half_widths) * 1e3,
             (t.error2 / n).sqrt() * 1e3,
             percent(t.no_margin),
         );

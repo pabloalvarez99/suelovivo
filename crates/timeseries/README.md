@@ -64,3 +64,50 @@ each pass tied to the two before it (AMD Ryzen 7 7700X, shared and loaded):
 A whole scene is about 14 million points after averaging, so at 61 passes its
 series takes about 27 core-minutes (extrapolated, not run). `invert_stack`
 spreads the points over the cores; the result does not depend on how many.
+
+## Against MintPy
+
+[MintPy](https://github.com/insarlab/MintPy) 1.6.4 (GPL-3.0-or-later; run as an
+outside program, no code taken) on the same observations, referenced to the same
+still area, with its default options (inverse-variance weights; the velocity
+margin from the fit residuals, read as 1.96 standard deviations). Eight
+synthetic histories of three years, 3 mm rms of atmosphere per pass, each pass
+tied to the two before it; three bowls of 5, 10 and 20 mm/year.
+
+    DUMP=dir FIRST=21 cargo run --release -p suelovivo-timeseries --example detect -- 8
+    python scripts/compare_mintpy.py dir    # with a Python that has mintpy==1.6.4
+
+As each one states its result:
+
+| months | method | 5 mm/yr seen | 10 mm/yr seen | 20 mm/yr seen | false alarms | truth inside the 95 % interval | median half width, mm/yr | rate RMS error, mm/yr |
+|---|---|---|---|---|---|---|---|---|
+| 6 | suelovivo | 3 % | 5 % | 64 % | 3.6 % | 96.2 % | 14.1 | 6.8 |
+| 6 | MintPy | 11 % | 14 % | 77 % | 10.9 % | 88.9 % | 11.4 | 6.8 |
+| 12 | suelovivo | 29 % | 62 % | 100 % | 3.4 % | 96.5 % | 6.4 | 4.1 |
+| 12 | MintPy | 65 % | 82 % | 100 % | 18.3 % | 81.9 % | 4.5 | 3.7 |
+| 24 | suelovivo | 62 % | 99 % | 100 % | 2.7 % | 98.2 % | 3.6 | 2.3 |
+| 24 | MintPy | 93 % | 94 % | 100 % | 34.7 % | 70.6 % | 1.6 | 2.1 |
+| 36 | suelovivo | 75 % | 97 % | 100 % | 5.3 % | 97.2 % | 2.6 | 1.8 |
+| 36 | MintPy | 96 % | 97 % | 100 % | 58.6 % | 47.2 % | 0.9 | 1.8 |
+
+MintPy's rate is as good or slightly better (3.7 against 4.1 mm/yr at twelve
+months). Its margin shrinks as if every interferogram were independent, so with
+more history more still ground is reported as moving. To compare the two without
+their margins' sizes, each margin scaled until it gives 5 % of false alarms
+(this needs the truth, so it cannot be done on real data):
+
+| months | method | 5 mm/yr seen | 10 mm/yr seen | 20 mm/yr seen |
+|---|---|---|---|---|
+| 6 | suelovivo | 4 % | 6 % | 69 % |
+| 6 | MintPy | 3 % | 10 % | 55 % |
+| 12 | suelovivo | 40 % | 72 % | 100 % |
+| 12 | MintPy | 26 % | 49 % | 100 % |
+| 24 | suelovivo | 77 % | 99 % | 100 % |
+| 24 | MintPy | 38 % | 90 % | 100 % |
+| 36 | suelovivo | 75 % | 97 % | 100 % |
+| 36 | MintPy | 51 % | 92 % | 100 % |
+
+Limits: synthetic data only, and the simulator is ours; the noise it draws is the
+noise our margin was designed for (tuned on other seeds, 1 to 8). MintPy has
+other options (other weights, bootstrap or covariance propagation) not tried
+here, and tools for the atmosphere that need outside data.
