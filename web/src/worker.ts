@@ -1,0 +1,78 @@
+import { LAYERS, type Manifest, type Mode, type Request, type Response } from "./scene";
+
+interface Exports {
+  memory: WebAssembly.Memory;
+  init(width: number, height: number, pixelM: number): number;
+  layer_buffer(index: number): number;
+  render(mode: number): number;
+  range_mm(): number;
+  value(index: number, x: number, y: number): number;
+}
+
+const send = (message: Response, transfer: Transferable[] = []) => postMessage(message, { transfer });
+
+let wasm: Exports;
+let manifest: Manifest;
+
+async function get(url: URL): Promise<globalThis.Response> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${response.status} ${url.pathname}`);
+  return response;
+}
+
+async function load(url: string): Promise<void> {
+  const base = new URL(url);
+  const bytes = await (await get(new URL("../../suelovivo.wasm", base))).arrayBuffer();
+  wasm = (await WebAssembly.instantiate(bytes)).instance.exports as unknown as Exports;
+  manifest = (await (await get(base)).json()) as Manifest;
+  if (manifest.version !== 1) throw new Error("unknown scene version");
+  if (!wasm.init(manifest.width, manifest.height, manifest.pixel_m)) throw new Error("bad scene size");
+  await Promise.all(
+    LAYERS.map(async (name, index) => {
+      const layer = manifest.layers[name];
+      if (!layer) return;
+      const response = await get(new URL(`${layer.file}.gz`, base));
+      let data = await response.arrayBuffer();
+      // Some servers already inflate .gz files; check the gzip magic number.
+      const head = new Uint8Array(data, 0, 2);
+      if (head[0] === 0x1f && head[1] === 0x8b) {
+        const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"));
+        data = await new globalThis.Response(stream).arrayBuffer();
+      }
+      const expected = manifest.width * manifest.height * (layer.dtype === "u8" ? 1 : 2);
+      if (data.byteLength !== expected) throw new Error(`${name}: wrong size`);
+      // Ask for the pointer first: allocating can replace memory.buffer.
+      const pointer = wasm.layer_buffer(index);
+      new Uint8Array(wasm.memory.buffer, pointer, expected).set(new Uint8Array(data));
+    }),
+  );
+  send({ type: "scene", manifest, rangeMm: wasm.range_mm() });
+}
+
+function draw(mode: Mode): void {
+  const pointer = wasm.render(mode === "rings" ? 0 : 1);
+  const length = manifest.width * manifest.height * 4;
+  const rgba = wasm.memory.buffer.slice(pointer, pointer + length);
+  send({ type: "pixels", width: manifest.width, height: manifest.height, rgba }, [rgba]);
+}
+
+addEventListener("message", (event: MessageEvent<Request>) => {
+  const request = event.data;
+  const run = async () => {
+    if (request.type === "load") {
+      await load(request.url);
+      draw(request.mode);
+    } else if (request.type === "mode") {
+      draw(request.mode);
+    } else {
+      const at = (index: number) => wasm.value(index, request.x, request.y);
+      send({
+        type: "reading",
+        x: request.x,
+        y: request.y,
+        reading: { los: at(1), sigma: at(2), coherence: at(3), height: at(4) },
+      });
+    }
+  };
+  run().catch((error: unknown) => send({ type: "error", message: String(error) }));
+});

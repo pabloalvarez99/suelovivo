@@ -1,0 +1,166 @@
+//! Draws a scene: grey shaded relief with one diverging colour scale on top.
+//! Only basic arithmetic and square roots, so output is identical everywhere.
+
+use crate::scene::{Layer, decode};
+
+/// Below this coherence the radar signal is noise, so no colour is drawn.
+pub const MIN_COHERENCE: f64 = 0.3;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    /// Wrapped phase: one colour cycle per half wavelength.
+    Rings,
+    /// Line-of-sight displacement in mm.
+    Millimetres,
+}
+
+#[derive(Default)]
+pub struct Grid {
+    pub width: usize,
+    pub height: usize,
+    pub pixel_m: f64,
+    /// Encoded layers, indexed like [`Layer::ALL`]; empty means absent.
+    pub layers: [Vec<u8>; 5],
+}
+
+const AWAY: [f64; 3] = [33.0, 102.0, 172.0];
+const ZERO: [f64; 3] = [247.0, 246.0, 242.0];
+const TOWARD: [f64; 3] = [178.0, 62.0, 24.0];
+const SEAM: [f64; 3] = [48.0, 30.0, 52.0];
+
+fn mix(a: [f64; 3], b: [f64; 3], t: f64) -> [f64; 3] {
+    [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t)
+}
+
+/// Diverging scale, `t` in [-1, 1]: blue (away), white, rust (toward).
+pub fn diverging(t: f64) -> [f64; 3] {
+    let t = t.clamp(-1.0, 1.0);
+    if t < 0.0 {
+        mix(ZERO, AWAY, -t)
+    } else {
+        mix(ZERO, TOWARD, t)
+    }
+}
+
+/// The same hues closed into a cycle, `t` in [-1, 1] turns of pi.
+/// Positive `t` means toward the satellite; both ends meet in a dark seam.
+pub fn cyclic(t: f64) -> [f64; 3] {
+    let a = t.abs().min(1.0);
+    let side = if t < 0.0 { AWAY } else { TOWARD };
+    if a < 0.5 {
+        mix(ZERO, side, a * 2.0)
+    } else {
+        mix(side, SEAM, a * 2.0 - 1.0)
+    }
+}
+
+impl Grid {
+    pub fn value(&self, layer: Layer, x: usize, y: usize) -> Option<f64> {
+        if x >= self.width || y >= self.height {
+            return None;
+        }
+        decode(layer, &self.layers[layer as usize], y * self.width + x)
+    }
+
+    /// Hillshade in [0, 1] with the light from the north-west.
+    fn shade(&self, x: usize, y: usize) -> f64 {
+        let h = |x, y| self.value(Layer::Height, x, y);
+        let (x0, x1) = (x.saturating_sub(1), (x + 1).min(self.width - 1));
+        let (y0, y1) = (y.saturating_sub(1), (y + 1).min(self.height - 1));
+        let slope = |a: Option<f64>, b: Option<f64>, steps: usize| match (a, b) {
+            (Some(a), Some(b)) if steps > 0 => (b - a) / (steps as f64 * self.pixel_m),
+            _ => 0.0,
+        };
+        // Vertical exaggeration of 2 keeps gentle terrain readable.
+        let east = 2.0 * slope(h(x0, y), h(x1, y), x1 - x0);
+        let north = 2.0 * slope(h(x, y1), h(x, y0), y1 - y0);
+        let dot = (0.5 * east - 0.5 * north + 0.707) / (east * east + north * north + 1.0).sqrt();
+        dot.clamp(0.0, 1.0)
+    }
+
+    /// Largest absolute displacement among coherent pixels, mm.
+    pub fn range_mm(&self) -> f64 {
+        let mut max = 0.0_f64;
+        for y in 0..self.height {
+            for x in 0..self.width {
+                if self.trusted(x, y)
+                    && let Some(v) = self.value(Layer::Los, x, y)
+                {
+                    max = max.max(v.abs());
+                }
+            }
+        }
+        max
+    }
+
+    fn trusted(&self, x: usize, y: usize) -> bool {
+        self.value(Layer::Coherence, x, y)
+            .is_some_and(|c| c >= MIN_COHERENCE)
+    }
+
+    /// RGBA pixels, row by row.
+    pub fn render(&self, mode: Mode) -> Vec<u8> {
+        let range = self.range_mm().max(1.0);
+        let mut out = Vec::with_capacity(self.width * self.height * 4);
+        for y in 0..self.height {
+            for x in 0..self.width {
+                let light = self.shade(x, y);
+                let colour = match mode {
+                    // Phase falls as ground approaches, hence the minus sign.
+                    Mode::Rings => self
+                        .value(Layer::Phase, x, y)
+                        .map(|p| cyclic(-p / std::f64::consts::PI)),
+                    Mode::Millimetres => self.value(Layer::Los, x, y).map(|v| diverging(v / range)),
+                };
+                let rgb = match colour {
+                    Some(c) if self.trusted(x, y) => c.map(|v| v * (0.55 + 0.5 * light)),
+                    _ => [60.0 + 160.0 * light; 3],
+                };
+                out.extend(rgb.map(|v| v.round().clamp(0.0, 255.0) as u8));
+                out.push(255);
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::encode;
+
+    fn flat(coherence: f32) -> Grid {
+        let mut g = Grid {
+            width: 3,
+            height: 1,
+            pixel_m: 100.0,
+            ..Grid::default()
+        };
+        g.layers[Layer::Los as usize] = encode(Layer::Los, &[-20.0, 0.0, 10.0]);
+        g.layers[Layer::Coherence as usize] = encode(Layer::Coherence, &[coherence; 3]);
+        g.layers[Layer::Height as usize] = encode(Layer::Height, &[500.0; 3]);
+        g
+    }
+
+    #[test]
+    fn away_is_blue_and_toward_is_warm() {
+        let px = flat(0.9).render(Mode::Millimetres);
+        assert!(px[2] > px[0], "away from the satellite is blue");
+        assert!(px[8] > px[10], "toward the satellite is warm");
+        assert_eq!(flat(0.9).range_mm(), 20.0);
+    }
+
+    #[test]
+    fn noise_is_drawn_grey_and_does_not_set_the_scale() {
+        let g = flat(0.1);
+        for px in g.render(Mode::Millimetres).chunks(4) {
+            assert!(px[0] == px[1] && px[1] == px[2]);
+        }
+        assert_eq!(g.range_mm(), 0.0);
+    }
+
+    #[test]
+    fn cycle_closes() {
+        assert_eq!(cyclic(1.0), cyclic(-1.0));
+    }
+}

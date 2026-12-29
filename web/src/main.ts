@@ -1,0 +1,133 @@
+import "./style.css";
+import type { Lang, Manifest, Mode, Reading, Request, Response } from "./scene";
+import { TEXT } from "./text";
+
+/** Coherence below this is noise; same threshold as the renderer. */
+const MIN_COHERENCE = 0.3;
+
+const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const canvas = el<HTMLCanvasElement>("map");
+const marker = el("marker");
+const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+const post = (request: Request) => worker.postMessage(request);
+
+let lang: Lang = navigator.language.startsWith("es") ? "es" : "en";
+let mode: Mode = "rings";
+let manifest: Manifest | undefined;
+let rangeMm = 0;
+let point: { x: number; y: number } | undefined;
+let reading: Reading | undefined;
+let failed = false;
+
+const number = (v: number, digits = 0) =>
+  v.toLocaleString(lang === "es" ? "es-CL" : "en", { maximumFractionDigits: digits, minimumFractionDigits: digits });
+
+function readingText(r: Reading): string {
+  const t = TEXT[lang];
+  if (!(r.coherence >= MIN_COHERENCE)) return t.noise;
+  if (!Number.isFinite(r.los) || !Number.isFinite(r.sigma)) return t.noValue;
+  const margin = number(Math.ceil(2 * r.sigma));
+  if (Math.abs(r.los) < 2 * r.sigma) return t.still(margin);
+  return (r.los > 0 ? t.toward : t.away)(number(Math.abs(r.los)), margin);
+}
+
+function paint(): void {
+  const t = TEXT[lang];
+  document.documentElement.lang = lang === "es" ? "es-CL" : "en";
+  for (const node of document.querySelectorAll<HTMLElement>("[data-t]")) {
+    const value = t[node.dataset["t"] as keyof typeof t];
+    if (typeof value === "string") node.textContent = value;
+  }
+  canvas.setAttribute("aria-label", t.map);
+  el("view").setAttribute("aria-label", t.view);
+  for (const m of ["rings", "mm"] as const) el(`mode-${m}`).setAttribute("aria-pressed", String(m === mode));
+
+  el("status").textContent = failed ? t.failed : manifest ? "" : t.loading;
+  el("reading").textContent = reading ? readingText(reading) : t.tap;
+  el("margin-note").hidden = !reading;
+  el("legend").dataset["mode"] = mode;
+  if (!manifest) return;
+  el("title").textContent = manifest.title[lang];
+  el("synthetic").hidden = manifest.kind !== "synthetic";
+  el("key").textContent =
+    mode === "rings" ? t.ringsKey(number((manifest.wavelength_m * 1000) / 2, 1)) : t.mmKey(number(rangeMm));
+  el("key-order").hidden = mode !== "rings";
+  el("when").textContent = manifest.dates.length
+    ? manifest.dates.map((d) => `${d.slice(0, 16).replace("T", " ")} UTC`).join(" → ")
+    : t.noDates;
+  el("sources").textContent = manifest.attribution.length ? manifest.attribution.join(" · ") : t.inventedSource;
+}
+
+function select(x: number, y: number): void {
+  if (!manifest) return;
+  point = {
+    x: Math.min(manifest.width - 1, Math.max(0, x)),
+    y: Math.min(manifest.height - 1, Math.max(0, y)),
+  };
+  marker.hidden = false;
+  marker.style.left = `${((point.x + 0.5) / manifest.width) * 100}%`;
+  marker.style.top = `${((point.y + 0.5) / manifest.height) * 100}%`;
+  post({ type: "read", ...point });
+}
+
+worker.addEventListener("message", (event: MessageEvent<Response>) => {
+  const message = event.data;
+  if (message.type === "scene") {
+    manifest = message.manifest;
+    rangeMm = message.rangeMm;
+  } else if (message.type === "pixels") {
+    canvas.width = message.width;
+    canvas.height = message.height;
+    const image = new ImageData(new Uint8ClampedArray(message.rgba), message.width, message.height);
+    canvas.getContext("2d")?.putImageData(image, 0, 0);
+  } else if (message.type === "reading") {
+    reading = message.reading;
+  } else {
+    console.error(message.message);
+    failed = true;
+  }
+  paint();
+});
+worker.addEventListener("error", () => {
+  failed = true;
+  paint();
+});
+
+canvas.addEventListener("click", (event) => {
+  const box = canvas.getBoundingClientRect();
+  select(
+    Math.floor(((event.clientX - box.left) / box.width) * canvas.width),
+    Math.floor(((event.clientY - box.top) / box.height) * canvas.height),
+  );
+});
+
+canvas.addEventListener("keydown", (event) => {
+  const moves: Record<string, [number, number]> = {
+    ArrowLeft: [-1, 0],
+    ArrowRight: [1, 0],
+    ArrowUp: [0, -1],
+    ArrowDown: [0, 1],
+  };
+  const move = moves[event.key];
+  if (!move || !manifest) return;
+  event.preventDefault();
+  const step = event.shiftKey ? 1 : 8;
+  const from = point ?? { x: manifest.width >> 1, y: manifest.height >> 1 };
+  select(from.x + move[0] * step, from.y + move[1] * step);
+});
+
+for (const m of ["rings", "mm"] as const) {
+  el(`mode-${m}`).addEventListener("click", () => {
+    mode = m;
+    if (manifest) post({ type: "mode", mode });
+    paint();
+  });
+}
+el("lang").addEventListener("click", () => {
+  lang = lang === "es" ? "en" : "es";
+  paint();
+});
+
+paint();
+post({ type: "load", url: new URL("data/demo/scene.json", document.baseURI).href, mode });
+if (import.meta.env.PROD && "serviceWorker" in navigator) void navigator.serviceWorker.register("sw.js");

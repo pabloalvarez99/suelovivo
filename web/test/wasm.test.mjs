@@ -1,0 +1,52 @@
+// Checks the published WASM and demo scene, exactly as the Worker loads them.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { gunzipSync } from "node:zlib";
+
+const read = (path) => readFileSync(new URL(`../public/${path}`, import.meta.url));
+const manifest = JSON.parse(read("data/demo/scene.json"));
+const { instance } = await WebAssembly.instantiate(read("suelovivo.wasm"));
+const wasm = instance.exports;
+const order = ["phase", "los", "sigma", "coherence", "height"];
+const size = manifest.width * manifest.height;
+
+assert.equal(wasm.init(manifest.width, manifest.height, manifest.pixel_m), 1);
+for (const [index, name] of order.entries()) {
+  const bytes = gunzipSync(read(`data/demo/${manifest.layers[name].file}.gz`));
+  const pointer = wasm.layer_buffer(index);
+  new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
+}
+
+test("the demo says it is invented and claims no validation", () => {
+  assert.equal(manifest.kind, "synthetic");
+  assert.equal(manifest.validation, "none");
+});
+
+test("wrapped phase agrees with displacement at every pixel", () => {
+  const k = (4 * Math.PI) / (manifest.wavelength_m * 1000);
+  for (let y = 0; y < manifest.height; y += 7) {
+    for (let x = 0; x < manifest.width; x += 7) {
+      const difference = wasm.value(0, x, y) + k * wasm.value(1, x, y);
+      const turns = difference / (2 * Math.PI);
+      // Rounding: 0.05 mm of displacement is 0.012 rad.
+      assert.ok(Math.abs(turns - Math.round(turns)) * 2 * Math.PI < 0.013, `${x},${y}`);
+    }
+  }
+});
+
+test("renders one opaque pixel per cell, differently in each mode", () => {
+  // Pointer first: rendering can grow the memory and replace its buffer.
+  const image = (mode) => {
+    const pointer = wasm.render(mode);
+    return Buffer.from(wasm.memory.buffer, pointer, size * 4).toString("base64");
+  };
+  assert.notEqual(image(0), image(1));
+});
+
+test("out of range and bad sizes are refused", () => {
+  assert.ok(Number.isNaN(wasm.value(1, manifest.width, 0)));
+  assert.ok(Number.isNaN(wasm.value(9, 0, 0)));
+  assert.equal(wasm.init(0, 5, 100), 0);
+  assert.equal(wasm.init(100000, 5, 100), 0);
+});

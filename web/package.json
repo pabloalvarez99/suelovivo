@@ -1,0 +1,21 @@
+{
+  "name": "suelovivo-web",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "prepare-data": "node scripts/prepare.mjs",
+    "dev": "npm run prepare-data && vite --host 127.0.0.1",
+    "lint": "tsc --noEmit",
+    "test": "npm run prepare-data && node --test test/*.test.mjs",
+    "build": "npm run prepare-data && vite build",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  }
+}
