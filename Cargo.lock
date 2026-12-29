@@ -31,6 +31,10 @@ version = "0.1.0"
 [[package]]
 name = "suelovivo-timeseries"
 version = "0.1.0"
+dependencies = [
+ "libm",
+ "suelovivo-types",
+]
 
 [[package]]
 name = "suelovivo-types"

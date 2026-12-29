@@ -1,0 +1,135 @@
+use super::*;
+
+/// Each date tied to the three that follow it.
+fn network(dates: usize) -> Network {
+    Network {
+        days: (0..dates).map(|i| 12.0 * i as f64).collect(),
+        pairs: (0..dates)
+            .flat_map(|i| {
+                (i + 1..=i + 3)
+                    .filter(move |&j| j < dates)
+                    .map(move |j| Pair {
+                        first: i,
+                        second: j,
+                    })
+            })
+            .collect(),
+    }
+}
+
+/// -20 mm/year plus a seasonal swing of 8 mm.
+fn truth(day: f64) -> f64 {
+    -0.020 * day / YEAR + 0.008 * libm::sin(2.0 * std::f64::consts::PI * day / YEAR)
+}
+
+fn observations(net: &Network) -> Vec<f64> {
+    net.pairs
+        .iter()
+        .map(|p| truth(net.days[p.second]) - truth(net.days[p.first]))
+        .collect()
+}
+
+#[test]
+fn recovers_a_history_despite_unwrapping_errors() {
+    let net = network(40);
+    let mut obs = observations(&net);
+    // Half a wavelength each: what a wrong cycle looks like.
+    for k in [5, 31, 32, 70] {
+        obs[k] += 0.0277;
+    }
+    let got = net.invert(&obs, &vec![1.0; obs.len()]).unwrap();
+    for (d, day) in got.displacement.iter().zip(&net.days) {
+        assert!((d - truth(*day)).abs() < 5e-4, "{day}: {d}");
+    }
+    let expected = rate(
+        &net.days,
+        &net.days.iter().map(|&d| truth(d)).collect::<Vec<_>>(),
+    );
+    assert!((got.velocity - expected.0).abs() < 2e-4);
+}
+
+#[test]
+fn the_stated_sigma_matches_the_scatter_of_repeated_noisy_runs() {
+    let net = network(30);
+    let line: Vec<f64> = net.days.iter().map(|d| 0.01 * d / YEAR).collect();
+    let mut state = 11u64;
+    let mut gauss = move || {
+        (0..12)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state >> 40) as f64 / 16_777_216.0
+            })
+            .sum::<f64>()
+            - 6.0
+    };
+    let (mut error2, mut stated2) = (0.0, 0.0);
+    let runs = 300;
+    for _ in 0..runs {
+        // Noise that belongs to each date, as atmosphere does.
+        let noisy: Vec<f64> = line.iter().map(|v| v + 0.004 * gauss()).collect();
+        let obs: Vec<f64> = net
+            .pairs
+            .iter()
+            .map(|p| noisy[p.second] - noisy[p.first])
+            .collect();
+        let got = net.invert(&obs, &vec![1.0; obs.len()]).unwrap();
+        error2 += (got.velocity - 0.01).powi(2);
+        stated2 += got.velocity_sigma.powi(2);
+    }
+    let ratio = (stated2 / error2).sqrt();
+    assert!((0.85..1.15).contains(&ratio), "{ratio}");
+}
+
+#[test]
+fn says_nothing_about_dates_it_cannot_reach() {
+    let net = network(6);
+    let mut weights = vec![1.0; net.pairs.len()];
+    for (w, p) in weights.iter_mut().zip(&net.pairs) {
+        if p.first <= 2 && p.second > 2 {
+            *w = 0.0;
+        }
+    }
+    let got = net.invert(&observations(&net), &weights).unwrap();
+    assert!(got.displacement[2].is_finite() && got.displacement[3].is_nan());
+    assert!(
+        net.invert(&observations(&net), &vec![0.0; weights.len()])
+            .is_none()
+    );
+}
+
+#[test]
+fn counts_triplets_that_do_not_close() {
+    let net = network(4);
+    let mut phase: Vec<Raster<f32>> = net
+        .pairs
+        .iter()
+        .map(|p| Raster {
+            width: 2,
+            height: 1,
+            data: vec![(p.second - p.first) as f32 * 2.0; 2],
+        })
+        .collect();
+    assert_eq!(closure_errors(&net, &phase).data, [0, 0]);
+    phase[0].data[1] += std::f32::consts::TAU;
+    let got = closure_errors(&net, &phase);
+    // The pair 0-1 takes part in the triplets 0-1-2 and 0-1-3.
+    assert_eq!(got.data, [0, 2]);
+}
+
+#[test]
+fn separates_vertical_from_east() {
+    let asc = [-0.62, -0.11, 0.777];
+    let desc = [0.62, -0.11, 0.777];
+    let (east, up) = (0.013, -0.031);
+    let look = |los: [f64; 3]| Look {
+        value: los[0] * east + los[2] * up,
+        sigma: 0.001,
+        los,
+    };
+    let got = decompose(look(asc), look(desc)).unwrap();
+    assert!((got.east - east).abs() < 1e-12 && (got.up - up).abs() < 1e-12);
+    assert!(got.east_sigma > 0.001 && got.up_sigma < 0.001);
+    assert!(decompose(look(asc), look(asc)).is_none());
+}
