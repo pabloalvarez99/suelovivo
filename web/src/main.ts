@@ -7,6 +7,7 @@ const MIN_COHERENCE = 0.3;
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = el<HTMLCanvasElement>("map");
+const relief = el<HTMLCanvasElement>("relief");
 const marker = el("marker");
 const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
 const post = (request: Request) => worker.postMessage(request);
@@ -53,9 +54,16 @@ function paint(): void {
   el("view").hidden = !manifest?.layers.los;
   el("legend").dataset["mode"] = mode;
   // With no map there is nothing to tap and no colours to explain.
-  for (const id of ["reading", "legend"]) el(id).hidden = failed !== undefined;
+  for (const id of ["reading", "legend", "legend-notes"]) el(id).hidden = failed !== undefined;
   if (!manifest) return;
   el("title").textContent = manifest.title[lang];
+  const zone = manifest.reference;
+  el("zone").hidden = el("zone-key").hidden = !zone;
+  if (zone) {
+    el("zone").style.left = `${((zone.x + 0.5) / manifest.width) * 100}%`;
+    el("zone").style.top = `${((zone.y + 0.5) / manifest.height) * 100}%`;
+    el("zone").style.width = `${((2 * zone.radius_m) / (manifest.width * manifest.pixel_m)) * 100}%`;
+  }
   el("synthetic").hidden = manifest.kind !== "synthetic";
   el("key").textContent =
     mode === "rings" ? t.ringsKey(ringMm()) : t.mmKey(number(rangeMm));
@@ -88,6 +96,13 @@ function select(x: number, y: number): void {
   post({ type: "read", ...point });
 }
 
+function put(target: HTMLCanvasElement, p: { width: number; height: number; rgba: ArrayBuffer }): void {
+  target.width = p.width;
+  target.height = p.height;
+  const image = new ImageData(new Uint8ClampedArray(p.rgba), p.width, p.height);
+  target.getContext("2d")?.putImageData(image, 0, 0);
+}
+
 worker.addEventListener("message", (event: MessageEvent<Response>) => {
   const message = event.data;
   if (message.type === "scene") {
@@ -95,13 +110,19 @@ worker.addEventListener("message", (event: MessageEvent<Response>) => {
     rangeMm = message.rangeMm;
     // The mode may have been changed while the scene was loading.
     post({ type: "mode", mode });
+  } else if (message.type === "relief") {
+    put(relief, message);
   } else if (message.type === "pixels") {
-    canvas.width = message.width;
-    canvas.height = message.height;
-    const image = new ImageData(new Uint8ClampedArray(message.rgba), message.width, message.height);
-    canvas.getContext("2d")?.putImageData(image, 0, 0);
+    put(canvas, message);
+    // The relief is already there: now the pattern appears over it, once.
+    canvas.classList.add("born");
   } else if (message.type === "reading") {
     reading = message.reading;
+    paint();
+    // On a phone the answer can fall below the screen: bring it into view.
+    const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el("reading").scrollIntoView({ block: "nearest", behavior: smooth ? "smooth" : "auto" });
+    return;
   } else {
     console.error(message.message);
     failed = message.type === "refused" ? "refused" : "failed";

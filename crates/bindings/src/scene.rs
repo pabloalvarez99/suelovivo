@@ -165,6 +165,8 @@ pub struct Scene {
     pub wavelength_m: f64,
     pub los_enu: [f64; 3],
     pub attribution: Vec<String>,
+    /// Pixel and radius (m) of the area whose movement is taken as zero.
+    pub reference: Option<(usize, usize, f64)>,
     pub layers: Vec<(Layer, Vec<f32>)>,
 }
 
@@ -195,6 +197,11 @@ impl Scene {
         }
         if has(Layer::Los) != has(Layer::Sigma) {
             return Err("displacement and its margin go together");
+        }
+        match self.reference {
+            Some((x, y, r)) if x < self.width && y < self.height && r > 0.0 && r.is_finite() => {}
+            None if !has(Layer::Los) => {}
+            _ => return Err("displacement needs a reference area inside the map"),
         }
         let cells = self.width.checked_mul(self.height);
         if self.layers.iter().any(|(_, v)| Some(v.len()) != cells) {
@@ -237,6 +244,9 @@ impl Scene {
                 layer.scale()
             ));
         }
+        let reference = self.reference.map_or("null".to_owned(), |(x, y, r)| {
+            format!("{{\"x\": {x}, \"y\": {y}, \"radius_m\": {r}}}")
+        });
         let attribution: Vec<String> = self.attribution.iter().map(|a| quote(a)).collect();
         let [e, n, u] = self.los_enu;
         let (kind, bounds, dates, validation) = match &self.source {
@@ -261,7 +271,7 @@ impl Scene {
              \"title\": {{\"es\": {}, \"en\": {}}},\n  \"width\": {}, \"height\": {},\n  \
              \"pixel_m\": {},\n  \"bounds\": {bounds},\n  \"wavelength_m\": {},\n  \
              \"dates\": [{dates}],\n  \"los_enu\": [{e}, {n}, {u}],\n  \"validation\": \"{validation}\",\n  \
-             \"attribution\": [{}],\n  \"layers\": {{\n{}\n  }}\n}}\n",
+             \"attribution\": [{}],\n  \"reference\": {reference},\n  \"layers\": {{\n{}\n  }}\n}}\n",
             quote(&self.id),
             quote(&self.title_es),
             quote(&self.title_en),
@@ -293,6 +303,7 @@ mod tests {
             wavelength_m: 0.0555,
             los_enu: [0.6, -0.1, 0.8],
             attribution: Vec::new(),
+            reference: Some((0, 0, 100.0)),
             layers: Layer::ALL.map(|l| (l, vec![0.5; 4])).to_vec(),
         };
         assert_eq!(s.check(), Ok(()));

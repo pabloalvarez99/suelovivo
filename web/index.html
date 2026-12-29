@@ -27,23 +27,28 @@
           <button id="mode-mm" type="button" data-t="mm">Milímetros</button>
         </div>
         <div class="frame">
+          <canvas id="relief" width="400" height="400" aria-hidden="true"></canvas>
           <canvas id="map" width="400" height="400" tabindex="0" role="application"></canvas>
+          <div id="zone" aria-hidden="true" hidden></div>
           <div id="marker" hidden></div>
         </div>
         <p id="scale" hidden><span id="scale-bar" aria-hidden="true"></span> <span id="scale-label"></span> <span class="north">↑ N</span></p>
+        <div id="legend">
+          <div class="bar" aria-hidden="true"></div>
+          <p id="key"></p>
+        </div>
+        <p id="reading" aria-live="polite"></p>
+        <p id="margin-note" class="note" data-t="marginNote" hidden></p>
+        <div id="legend-notes">
+          <p id="key-order" class="note" data-t="ringsWarm"></p>
+          <p class="note" data-t="grey"></p>
+        </div>
+        <p id="zone-key" class="note" data-t="zoneKey" hidden></p>
         <p id="status" role="status"></p>
         <noscript><p>Esta página necesita JavaScript para dibujar el mapa.</p></noscript>
       </figure>
 
       <section class="answer">
-        <p id="reading" aria-live="polite"></p>
-        <p id="margin-note" class="note" data-t="marginNote" hidden></p>
-        <div id="legend">
-          <div class="bar" aria-hidden="true"></div>
-          <p id="key"></p>
-          <p id="key-order" class="note" data-t="ringsWarm"></p>
-          <p class="note" data-t="grey"></p>
-        </div>
         <dl>
           <dt data-t="time">Cuándo</dt>
           <dd id="when"></dd>
@@ -61,6 +66,30 @@
           <p id="how-text" data-t="howText"></p>
           <p><a href="https://github.com/pabloalvarez99/suelovivo" data-t="code">Código abierto (MIT)</a></p>
         </details>
+      </section>
+      <section class="why">
+        <h2 data-t="why">¿Por qué salen anillos?</h2>
+        <svg viewBox="0 0 320 150" role="img" aria-labelledby="why-title">
+          <title id="why-title" data-t="whyAlt"></title>
+          <!-- satellite -->
+          <path class="ink" d="M26 14h14v10H26zM10 16h14v6H10zM42 16h14v6H42z" />
+          <!-- the same wave, on two passes: the ground came closer the second time -->
+          <path class="first" d="M40 30q14 2 11 14t11 14t11 14t11 14t11 14t11 14t11 14" />
+          <path class="second" d="M40 30q14 2 11 14t11 14t11 14t11 14t11 14t9 11" />
+          <path class="ground" d="M8 128H170" />
+          <path class="raised" d="M60 128q45 -36 90 0" />
+          <path class="ink line" d="M186 75h22m-7-6l8 6l-8 6" />
+          <!-- seen from above -->
+          <circle class="c1" cx="266" cy="75" r="50" />
+          <circle class="c2" cx="266" cy="75" r="36" />
+          <circle class="c3" cx="266" cy="75" r="22" />
+          <circle class="c1" cx="266" cy="75" r="9" />
+        </svg>
+        <ol>
+          <li data-t="why1"></li>
+          <li data-t="why2"></li>
+          <li data-t="why3"></li>
+        </ol>
       </section>
     </main>
     <script type="module" src="/src/main.ts"></script>

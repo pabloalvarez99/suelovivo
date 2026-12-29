@@ -49,14 +49,14 @@ pub extern "C" fn layer_buffer(index: u32) -> *mut u8 {
     })
 }
 
-/// Draws mode 0 (rings) or 1 (millimetres) and returns the RGBA pixels.
+/// Draws mode 0 (rings), 1 (millimetres) or 2 (relief alone) and returns the RGBA pixels.
 #[unsafe(no_mangle)]
 pub extern "C" fn render(mode: u32) -> *const u8 {
     STATE.with_borrow_mut(|s| {
-        let mode = if mode == 0 {
-            Mode::Rings
-        } else {
-            Mode::Millimetres
+        let mode = match mode {
+            0 => Mode::Rings,
+            1 => Mode::Millimetres,
+            _ => Mode::Relief,
         };
         s.pixels = s.grid.render(mode);
         s.pixels.as_ptr()
