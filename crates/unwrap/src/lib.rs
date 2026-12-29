@@ -6,12 +6,12 @@ mod tile;
 use std::f64::consts::{PI, TAU};
 use suelovivo_types::Raster;
 
-const MIN_COHERENCE: f32 = 0.35;
-const HALF_CYCLE_MARGIN: f64 = 0.15;
+const MIN_COHERENCE: f32 = 0.50;
+const MIN_HALF_CYCLE_MARGIN: f64 = 0.15;
 
 /// Phase and component labels on the input grid.
 pub struct Unwrapped {
-    /// Radians. NaN where the phase could not be assigned with confidence.
+    /// Radians. NaN where the mask or consistency checks remove a pixel.
     pub phase: Raster<f32>,
     /// Zero means missing. Each positive label has its own unknown integer
     /// cycle offset. Reference each label independently before computing LOS.
@@ -45,8 +45,8 @@ fn cycle_delta(from: f32, to: f32) -> i32 {
     i32::from(raw < -PI) - i32::from(raw > PI)
 }
 
-/// Unwraps phase on the radar grid. Non-finite phase, coherence below 0.35
-/// or outside [0, 1], and unresolved pixels yield NaN with label zero.
+/// Unwraps phase on the radar grid. Non-finite phase, coherence below 0.50
+/// or outside [0, 1], singletons, and unresolved regions yield NaN with label zero.
 /// Gradients close to half a cycle and the banks of minimum-cost-flow cuts
 /// are masked. Labels are assigned in row order, with the first pixel's
 /// wrapped value as the gauge. Only gradients inside each label are resolved.
@@ -89,7 +89,9 @@ pub fn unwrap(phase: &Raster<f32>, coherence: &Raster<f32>) -> Unwrapped {
         for next in [right, down].into_iter().flatten() {
             if valid[next] {
                 let raw = f64::from(phase.data[next]) - f64::from(phase.data[k]);
-                if (raw.abs() - PI).abs() <= HALF_CYCLE_MARGIN {
+                let quality = f64::from(coherence.data[k].min(coherence.data[next]));
+                let margin = MIN_HALF_CYCLE_MARGIN + 1.3 * (1.0 - quality);
+                if (raw.abs() - PI).abs() <= margin {
                     missing[k] = true;
                     missing[next] = true;
                 }
@@ -160,7 +162,7 @@ fn integrate(grid: Grid, phase: &[f32], doubtful: &[bool]) -> (Vec<f32>, Vec<u32
                 }
             }
         }
-        if closed {
+        if closed && queue.len() > 1 {
             component += 1;
             for &i in &queue {
                 let i = i as usize;

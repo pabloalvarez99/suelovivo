@@ -69,6 +69,33 @@ fn a_half_cycle_edge_is_ambiguous_even_at_full_coherence() {
 }
 
 #[test]
+fn a_weak_corridor_cannot_transfer_the_reference_between_two_banks() {
+    let phase = raster(90, 60, |x, y| wrapped(0.11 * x as f64 - 0.08 * y as f64));
+    let coherence = raster(
+        90,
+        60,
+        |x, _| {
+            if (42..50).contains(&x) { 0.46 } else { 0.91 }
+        },
+    );
+    let out = unwrap(&phase, &coherence);
+    for row in out.component.data.as_chunks::<90>().0 {
+        assert_eq!(&row[0..42], &[1; 42]);
+        assert_eq!(&row[42..50], &[0; 8]);
+        assert_eq!(&row[50..90], &[2; 40]);
+    }
+}
+
+#[test]
+fn an_isolated_sample_has_no_relative_phase() {
+    let phase = raster(1, 1, |_, _| 0.15);
+    let coherence = raster(1, 1, |_, _| 0.95);
+    let out = unwrap(&phase, &coherence);
+    assert!(out.phase.data[0].is_nan());
+    assert_eq!(out.component.data, [0]);
+}
+
+#[test]
 fn a_winding_around_a_masked_hole_cannot_be_reported_as_one_resolved_loop() {
     let (width, height) = (29, 29);
     let hole = |x, y| (12..17).contains(&x) && (12..17).contains(&y);
@@ -83,7 +110,7 @@ fn a_winding_around_a_masked_hole_cannot_be_reported_as_one_resolved_loop() {
         width,
         height,
         |x, y| {
-            if y == 14 && x < 12 { 0.4 } else { 0.95 }
+            if y == 14 && x < 12 { 0.55 } else { 0.95 }
         },
     );
     let out = unwrap(&phase, &coherence);
