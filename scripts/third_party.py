@@ -56,7 +56,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."""
 
 
 def run(*command):
-    return subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    return subprocess.run(command, cwd=ROOT, check=True, capture_output=True, encoding="utf-8").stdout
 
 
 def crates_in_module(path):
@@ -114,7 +114,7 @@ def rust_section(external):
 
 
 def npm_section():
-    lock = json.loads((ROOT / "web" / "package-lock.json").read_text())["packages"]
+    lock = json.loads((ROOT / "web" / "package-lock.json").read_text(encoding="utf-8"))["packages"]
     by_licence = {}
     for path, package in lock.items():
         if path:
@@ -127,7 +127,7 @@ def npm_section():
 
 
 def data_section():
-    text = (ROOT / "DATA.md").read_text()
+    text = (ROOT / "DATA.md").read_text(encoding="utf-8")
     rows = [
         line for line in text.splitlines()
         if line.startswith("| `") and "written here" not in line and "synthetic:" not in line
@@ -194,12 +194,12 @@ Notices required when publishing results derived from the sources in `DATA.md`:
 def main():
     text = document()
     if sys.argv[1:] == ["--check"]:
-        if not OUTPUT.exists() or OUTPUT.read_text() != text:
+        if not OUTPUT.exists() or OUTPUT.read_text(encoding="utf-8") != text:
             sys.exit("THIRD_PARTY.md is out of date: run scripts/third_party.py")
     elif sys.argv[1:]:
         sys.exit("usage: scripts/third_party.py [--check]")
     else:
-        OUTPUT.write_text(text)
+        OUTPUT.write_text(text, encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ function offline(): Plugin {
       const dist = join(import.meta.dirname, "dist");
       const files = readdirSync(dist, { recursive: true, withFileTypes: true })
         .filter((f) => f.isFile() && f.name !== "sw.js")
-        .map((f) => relative(dist, join(f.parentPath, f.name)))
+        .map((f) => relative(dist, join(f.parentPath, f.name)).replaceAll("\\", "/"))
         .sort();
       const hash = createHash("sha256");
       for (const f of files) hash.update(f).update(readFileSync(join(dist, f)));
