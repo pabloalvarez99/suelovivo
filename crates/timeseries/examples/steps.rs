@@ -1,28 +1,31 @@
 //! A sharp step in the ground, through unwrapping and the series: how often
 //! it comes out as unknown, flagged, right, or silently wrong.
 //!
-//! `cargo run --release -p suelovivo-timeseries --example steps -- [seeds]`
+//! `cargo run --release -p suelovivo-timeseries --example steps -- [seeds] [dates]`
 //!
-//! Phase stacks without a radar simulation: 8 dates every 12 days, each tied
+//! Phase stacks without a radar simulation: 8 dates (or as asked, 3 at least) every 12 days, each tied
 //! to the two before it, 0.2 rad of noise per interferogram, coherence 0.9.
 //! The right half of the grid moves away from the satellite as a block, either
-//! at a steady rate or all at once between the fourth and fifth date.
+//! at a steady rate or all at once half way through the dates.
 
 use std::f64::consts::{PI, TAU};
 use suelovivo_timeseries::{Network, Pair, anchor, closure_errors, invert_stack};
 use suelovivo_types::Raster;
 
 const SIDE: usize = 96;
-const DATES: usize = 8;
 const WAVELENGTH: f64 = 0.055_465_76;
 
 fn main() {
     let seeds: u64 = std::env::args()
         .nth(1)
         .map_or(8, |a| a.parse().expect("seeds"));
+    let dates: usize = std::env::args()
+        .nth(2)
+        .map_or(8, |a| a.parse().expect("dates"));
+    assert!(dates >= 3, "closure needs three dates");
     let network = Network {
-        days: (0..DATES).map(|d| 12.0 * d as f64).collect(),
-        pairs: (1..DATES)
+        days: (0..dates).map(|d| 12.0 * d as f64).collect(),
+        pairs: (1..dates)
             .flat_map(|second| {
                 (second.saturating_sub(2)..second).map(move |first| Pair { first, second })
             })
@@ -30,7 +33,7 @@ fn main() {
     };
     let still: Vec<bool> = (0..SIDE * SIDE).map(|k| k % SIDE < SIDE / 4).collect();
     println!(
-        "{seeds} seeds per row, {} pixels that moved in each\n",
+        "{dates} dates, {seeds} seeds per row, {} pixels that moved in each\n",
         SIDE * SIDE / 2
     );
     println!(
@@ -57,7 +60,7 @@ fn main() {
                 let at = |date: usize| {
                     TAU * cycles
                         * if sudden {
-                            f64::from(u8::from(date >= 4))
+                            f64::from(u8::from(date >= dates / 2))
                         } else {
                             date as f64
                         }
@@ -105,7 +108,7 @@ fn main() {
                 let rate = if sudden {
                     // Least squares slope of a step half way through.
                     let x: Vec<f64> = network.days.iter().map(|d| d / 365.25).collect();
-                    let mean = x.iter().sum::<f64>() / DATES as f64;
+                    let mean = x.iter().sum::<f64>() / dates as f64;
                     let up: f64 = x.iter().enumerate().map(|(d, x)| (x - mean) * at(d)).sum();
                     up / x.iter().map(|x| (x - mean).powi(2)).sum::<f64>()
                 } else {

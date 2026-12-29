@@ -119,7 +119,7 @@ fn finds_a_timing_error_between_bursts() {
         "timing error {} lines, correction {got:.5}",
         scene.timing_error
     );
-    assert!((got.abs() - scene.timing_error).abs() < 0.004, "{got}");
+    assert!((got - scene.timing_error).abs() < 0.004, "{got}");
     // Applying it must remove the error.
     let (_, first) = chain(&pair, 0, (got, 0.0));
     let (_, second) = chain(&pair, 1, (got, 0.0));
