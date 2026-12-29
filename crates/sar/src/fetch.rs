@@ -11,11 +11,16 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     process::Command,
+    thread,
+    time::Duration,
 };
 
 use crate::{Error, Result};
 
 const SEARCH: &str = "https://api.daac.asf.alaska.edu/services/search/param";
+/// How long and how many times to wait for a file the server is still making.
+const WAIT: Duration = Duration::from_secs(if cfg!(test) { 0 } else { 10 });
+const MAX_WAITS: u32 = 60;
 
 /// One burst of one pass, as the catalogue describes it.
 #[derive(Clone, Debug, PartialEq)]
@@ -188,17 +193,34 @@ pub fn download(url: &str, cache: &Path) -> Result<PathBuf> {
     partial.push(".part");
     let partial = PathBuf::from(partial);
     let cookies = cache.join(".cookies");
-    let output = curl()
-        .arg("--netrc-optional")
-        .arg("--cookie")
-        .arg(&cookies)
-        .arg("--cookie-jar")
-        .arg(&cookies)
-        .arg("--output")
-        .arg(&partial)
-        .arg("--")
-        .arg(url)
-        .output()?;
+    let mut attempt = 0;
+    let output = loop {
+        let output = curl()
+            .arg("--netrc-optional")
+            .arg("--cookie")
+            .arg(&cookies)
+            .arg("--cookie-jar")
+            .arg(&cookies)
+            .args(["--write-out", "%{http_code}"])
+            .arg("--output")
+            .arg(&partial)
+            .arg("--")
+            .arg(url)
+            .output()?;
+        // ASF cuts bursts out of the product on first request and answers 202
+        // until the file is ready.
+        if output.stdout != b"202" {
+            break output;
+        }
+        let _ = fs::remove_file(&partial);
+        attempt += 1;
+        if attempt == MAX_WAITS {
+            return Err(Error::Fetch(
+                "the server is still preparing the file; run again later".into(),
+            ));
+        }
+        thread::sleep(WAIT);
+    };
     let refused = !output.status.success() || is_html(&partial)?;
     if refused {
         let _ = fs::remove_file(&partial);
@@ -252,7 +274,8 @@ mod tests {
 
     use super::*;
 
-    /// Serves each body once, on the loopback interface.
+    /// Serves each body once, on the loopback interface. A body starting with
+    /// `202` is sent with that status.
     fn serve(bodies: Vec<&'static str>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
@@ -263,7 +286,8 @@ mod tests {
                 let _ = stream.read(&mut request).unwrap();
                 write!(
                     stream,
-                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    "HTTP/1.1 {} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    if body.starts_with("202") { 202 } else { 200 },
                     body.len()
                 )
                 .unwrap();
@@ -284,6 +308,15 @@ mod tests {
         assert_eq!(fs::read_to_string(&first).unwrap(), "burst bytes");
         assert!(download(&format!("{base}/S1A/IW2/VV/3.tiff"), &cache).is_err());
         assert!(!cache.join("S1A_IW2_VV_3.tiff").exists());
+        fs::remove_dir_all(cache).unwrap();
+    }
+
+    #[test]
+    fn waits_while_the_server_prepares_a_file() {
+        let cache = std::env::temp_dir().join(format!("suelovivo-wait-{}", std::process::id()));
+        let base = serve(vec!["202 cutting", "202 cutting", "burst bytes"]);
+        let file = download(&format!("{base}/S1A/IW2/VV/2.tiff"), &cache).unwrap();
+        assert_eq!(fs::read_to_string(file).unwrap(), "burst bytes");
         fs::remove_dir_all(cache).unwrap();
     }
 

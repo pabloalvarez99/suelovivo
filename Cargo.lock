@@ -47,6 +47,17 @@ name = "suelovivo-gps"
 version = "0.1.0"
 
 [[package]]
+name = "suelovivo-illapel"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "suelovivo-interferometry",
+ "suelovivo-sar",
+ "suelovivo-synth",
+ "suelovivo-types",
+]
+
+[[package]]
 name = "suelovivo-interferometry"
 version = "0.1.0"
 dependencies = [
