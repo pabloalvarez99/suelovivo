@@ -1,5 +1,9 @@
 # A real case to test against: the coast of central Chile
 
+**This is to check the program; it is not a danger warning for those places.**
+(Esto es para comprobar el programa; no es un aviso de peligro para esos
+lugares.)
+
 Nothing here has been tested yet: it needs Sentinel-1 bursts, which need a NASA
 Earthdata account.
 
