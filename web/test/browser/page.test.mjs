@@ -229,7 +229,7 @@ for (const [screen, size] of Object.entries(screens)) {
 }
 
 // A phone's own font may be narrow enough to hide an overflow that another reader gets.
-for (const wide of [false, true]) test(`text at 200 % on a 320 px screen needs no sideways scrolling${wide ? ", with a wide font" : ""}`, async () => {
+for (const wideFont of [false, true]) test(`text at 200 % on a 320 px screen needs no sideways scrolling${wideFont ? ", with a wide font" : ""}`, async () => {
   const page = await open({ width: 320, height: 640, mobile: true, fontSize: 32 });
   for (const lang of ["es", "en"]) {
     await page.speak(lang);
@@ -241,7 +241,7 @@ for (const wide of [false, true]) test(`text at 200 % on a 320 px screen needs n
         map.dispatchEvent(new MouseEvent("click", { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }));
       }`);
       await page.until('document.getElementById("reading").textContent.includes("mm")');
-      if (wide) {
+      if (wideFont) {
         // Twice is harmless. The measure proves the font is wide: without it the test would say nothing.
         const alphabet = await page.run(`(() => {
           const style = document.head.appendChild(document.createElement("style"));
