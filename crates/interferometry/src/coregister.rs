@@ -48,6 +48,10 @@ impl GeometryMap {
         line_step: usize,
         sample_step: usize,
     ) -> Self {
+        assert!(
+            reference.samples.width > 1 && reference.samples.height > 1,
+            "an image needs two lines and two columns"
+        );
         let width = (reference.samples.width - 1).div_ceil(sample_step) + 1;
         let height = (reference.samples.height - 1).div_ceil(line_step) + 1;
         let mut nodes = Raster::<Node>::new(width, height);

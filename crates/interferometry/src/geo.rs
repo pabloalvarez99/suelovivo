@@ -170,6 +170,9 @@ pub fn dem_height(dem: &Dem, lat: f64, lon: f64) -> Option<f64> {
     let y = (dem.north - lat) / dem.lat_step;
     let x = (lon - dem.west) / dem.lon_step;
     let (w, h) = (dem.height.width, dem.height.height);
+    if w < 2 || h < 2 {
+        return None;
+    }
     if !(x >= 0.0 && y >= 0.0 && x <= (w - 1) as f64 && y <= (h - 1) as f64) {
         return None;
     }

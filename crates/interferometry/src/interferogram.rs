@@ -39,7 +39,8 @@ pub fn interferogram(
                     let a = reference.samples.row(line)[sample];
                     let b = secondary.row(line)[sample];
                     let node = map.at(line as f64, sample as f64);
-                    if (b.re == 0.0 && b.im == 0.0) || !node.range_difference.is_finite() {
+                    let missing = |v: Complex32| v.re == 0.0 && v.im == 0.0;
+                    if missing(a) || missing(b) || !node.range_difference.is_finite() {
                         continue;
                     }
                     let product =
