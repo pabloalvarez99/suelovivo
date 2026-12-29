@@ -50,16 +50,20 @@ fn atmosphere(seed: u64) -> impl Fn(f64, f64) -> f64 {
     let mut random = uniform(seed);
     let waves: Vec<[f64; 3]> = (0..WAVES)
         .map(|_| {
-            let k = TAU / (2000.0 * 6.0_f64.powf(random()));
+            let k = TAU / (2000.0 * libm::pow(6.0, random()));
             let direction = TAU * random();
-            [k * direction.cos(), k * direction.sin(), TAU * random()]
+            [
+                k * libm::cos(direction),
+                k * libm::sin(direction),
+                TAU * random(),
+            ]
         })
         .collect();
     let amplitude = ATMOSPHERE_MM * (2.0 / WAVES as f64).sqrt();
     move |e, n| {
         waves
             .iter()
-            .map(|w| amplitude * (w[0] * e + w[1] * n + w[2]).cos())
+            .map(|w| amplitude * libm::cos(w[0] * e + w[1] * n + w[2]))
             .sum()
     }
 }
@@ -153,8 +157,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let mut data: Vec<f64> = (0..SIDE * SIDE)
                     .map(|k| {
                         // Box-Muller.
-                        let radius = (-2.0 * (1.0 - random()).ln()).sqrt();
-                        let noise = radius * (TAU * random()).cos();
+                        let radius = (-2.0 * libm::log(1.0 - random())).sqrt();
+                        let noise = radius * libm::cos(TAU * random());
                         seen[pair.second][k] - seen[pair.first][k] + noise_mm * noise
                     })
                     .collect();
@@ -232,7 +236,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let height: Vec<f32> = (0..SIDE * SIDE)
         .map(|k| {
             let (e, n) = position(k);
-            (600.0 + 90.0 * (e / 900.0).sin() * (n / 1400.0).cos() + 0.02 * e) as f32
+            (600.0 + 90.0 * libm::sin(e / 900.0) * libm::cos(n / 1400.0) + 0.02 * e) as f32
         })
         .collect();
     let scene = Scene {
