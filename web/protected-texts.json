@@ -14,8 +14,8 @@
     {
       "kind": "short",
       "selector": "#short-text",
-      "es": "No avisa derrumbes. Si ves grietas nuevas, créeles a las grietas.",
-      "en": "No collapse warnings here. If you see new cracks, believe the cracks."
+      "es": "No avisa derrumbes. Si ves grietas nuevas, créeles.",
+      "en": "No collapse warnings. New cracks? Believe them."
     },
     {
       "kind": "simulation",
