@@ -66,17 +66,27 @@ test("every state of the comparison between dates keeps its notices", () => {
 // early signs of a landslide; SENAPRED's order in one is shelter first, then tell.
 test("signs on a slope, a road or a house also mean moving away first, and telling after", () => {
   const signs = {
-    es: [/grietas nuevas/, /se ensanchan/, /en el suelo \(ladera, camino o patio\) o en una casa/, /inclinarse árboles, postes o muros/],
-    en: [/new cracks/, /widen/, /in the ground \(slope, road or yard\) or in a house/, /trees, posts or walls start to lean/],
+    es: [/grietas nuevas/, /se ensanchan/, /en el suelo o en una casa, sus muros o cimientos/, /inclinarse árboles, postes o muros/],
+    en: [/new cracks/, /widen/, /in the ground or in a house, its walls or foundations/, /trees, posts or walls start to lean/],
   };
   const order = { es: ["aléjate primero", "ponte a resguardo ya", "Después avisa", "132", "133", "municipalidad"], en: ["move away first", "get to safety now", "Then call", "132", "133", "town hall"] };
+  const told = {
+    es: [
+      "Si una grieta no crece o no sabes desde cuándo está, avísala igual a tu municipalidad.",
+      "Si la primera vez que miras ya hay árboles, postes o muros inclinados, avísalo igual a tu municipalidad.",
+    ],
+    en: [
+      "If a crack is not growing or you do not know how long it has been there, report it to your town hall too.",
+      "If trees, posts or walls are already leaning the first time you look, report that to your town hall too.",
+    ],
+  };
   for (const lang of ["es", "en"]) {
     const text = TEXT[lang].official;
     const act = text.indexOf(order[lang][0]);
     assert.ok(act > 0, `${lang}: ${text}`);
     for (const sign of signs[lang]) assert.ok(text.search(sign) >= 0 && text.search(sign) < act, `${lang}: ${sign}`);
-    // Found on a calm day and not growing: it is still told to the town hall (SENAPRED, prevention).
-    assert.match(text.slice(act), lang === "es" ? /Una grieta vieja que no cambia, avísala igual a tu municipalidad/ : /Report an old crack that does not change to your town hall too/);
+    // Seen on a calm day, or of unknown age: still told to the town hall (SENAPRED, prevention).
+    for (const also of told[lang]) assert.ok(text.indexOf(also) > act, `${lang}: ${also}`);
     const at = order[lang].map((words) => text.indexOf(words));
     assert.deepEqual(at, at.filter((i) => i >= 0).sort((a, b) => a - b), `${lang}: ${text}`);
   }
