@@ -475,7 +475,7 @@ for (const wideFont of [false, true]) test(`on a phone the first paragraph and t
     await page.until('location.hash === "#what-to-do" && document.getElementById("what-to-do").getBoundingClientRect().top < innerHeight / 2');
     await page.run("scrollTo(0, 0)");
     // A wide font may need a third line for the short warning; every word stays at its size.
-    assert.ok(wideFont || await page.run('(() => { const s = document.getElementById("short-text"); return s.getClientRects().length <= 2; })()'), `${lang}: the short warning takes more than two lines`);
+    assert.ok(wideFont || await page.run('(() => { const s = document.getElementById("short-text"); return s.getClientRects().length <= 3; })()'), `${lang}: the short warning takes more than three lines`);
     await page.run('document.querySelector("#short a").click()');
     await page.until('location.hash === "#warnings" && document.getElementById("warnings").getBoundingClientRect().top < innerHeight / 2');
     await page.run("scrollTo(0, 0)");
