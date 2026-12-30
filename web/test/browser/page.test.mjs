@@ -481,6 +481,35 @@ for (const wideFont of [false, true]) test(`on a phone the purpose, the short wa
   await page.close();
 });
 
+// The order to move away has to be there when the page opens, also for a reader with large text.
+test("the order to move away starts on the first screen, on the map and the explainer", async () => {
+  const late = [];
+  for (const [width, height] of [[320, 568], [390, 844]]) {
+    for (const fontSize of [16, 32]) {
+      const page = await open({ width, height, mobile: true, fontSize });
+      for (const [name, path] of [["map", ""], ["explainer", "how.html"]]) {
+        for (const [lang, last] of [["es", "ponte a resguardo ya."], ["en", "get to safety now."]]) {
+          await page.go(`${path}?lang=${lang}`);
+          await page.until(`location.pathname === "/${path}" && location.search === "?lang=${lang}" && document.readyState === "complete" && document.documentElement.lang.startsWith("${lang}")${path ? "" : ' && document.querySelector("#map.born") !== null'}`);
+          const at = await page.run(`(() => {
+            scrollTo(0, 0);
+            const text = document.getElementById("official-text").firstChild, range = document.createRange();
+            const box = (from, to) => (range.setStart(text, from), range.setEnd(text, to), range.getBoundingClientRect());
+            const end = text.data.indexOf("${last}") + ${last.length};
+            const map = document.getElementById("map");
+            return { starts: Math.round(box(0, 1).top), firstLine: Math.round(box(0, 1).bottom), ends: Math.round(box(end - 1, end).bottom), map: map && Math.round(map.getBoundingClientRect().bottom), screen: innerHeight };
+          })()`);
+          const where = `${width}x${height} ${(fontSize / 16) * 100}% ${name} ${lang}`;
+          console.log(`# order, ${where}: starts ${at.starts}, ends ${at.ends}, screen ${at.screen}${at.map ? `, map ends ${at.map}` : ""}`);
+          if (at.firstLine > at.screen - 16) late.push(`${where}: starts at ${at.starts} of ${at.screen}`);
+        }
+      }
+      await page.close();
+    }
+  }
+  assert.deepEqual(late, []);
+});
+
 for (const [screen, size] of Object.entries(screens)) {
   test(`without JavaScript the warnings and official links can be read: ${screen}`, async () => {
     const page = await open({ ...size, script: false });
