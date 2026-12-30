@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: "Reporte privado: seguridad o conducta / Private security or conduct report"
+  - name: "Reporte privado de seguridad / Private security report"
     url: https://github.com/pabloalvarez99/suelovivo/security/advisories/new
-    about: "Solo los mantenedores lo ven. No es para emergencias. Only maintainers see it. Not for emergencies."
+    about: "Para seguridad. Llega en privado a quienes mantienen el proyecto y a quienes ellos agreguen al reporte. No es para emergencias. For security. It reaches the maintainers privately, and anyone they add to the report. Not for emergencies."

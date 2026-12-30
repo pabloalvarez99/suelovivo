@@ -36,9 +36,18 @@ This Code of Conduct applies within all community spaces, and also applies when 
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement at this repository's private GitHub form, **Security → Report a vulnerability** (<https://github.com/pabloalvarez99/suelovivo/security/advisories/new>). All complaints will be reviewed and investigated promptly and fairly.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be
+reported to the community leaders responsible for enforcement.
 
-All community leaders are obligated to respect the privacy and security of the reporter of any incident.
+There is no dedicated contact for conduct yet. For now you can use this
+repository's private GitHub form, **Security → Report a vulnerability**
+(<https://github.com/pabloalvarez99/suelovivo/security/advisories/new>): it reaches the maintainers privately, and anyone they add to the
+report. You can also report directly to GitHub:
+[Reporting abuse or spam](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam).
+
+All complaints will be reviewed and investigated promptly and fairly. All
+community leaders are obligated to respect the privacy and security of the
+reporter of any incident.
 
 ## Enforcement Guidelines
 
@@ -81,3 +90,7 @@ For answers to common questions about this code of conduct, see the FAQ at [http
 [Mozilla CoC]: https://github.com/mozilla/diversity
 [FAQ]: https://www.contributor-covenant.org/faq
 [translations]: https://www.contributor-covenant.org/translations
+
+The Contributor Covenant text is licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); it is used here
+with the reporting contact filled in. This repository's MIT license covers the code, not this document.
