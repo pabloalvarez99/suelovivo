@@ -33,8 +33,12 @@ function weigh(lang: Lang, moved: number, margin: number) {
   };
 }
 
-/** The reading of a tapped point. */
+/** The reading of a tapped point. Whatever it says, it ends with the word on cracks. */
 export function readingText(lang: Lang, manifest: Manifest | undefined, r: Reading): string {
+  return `${pointText(lang, manifest, r)} ${TEXT[lang].cracks}`;
+}
+
+function pointText(lang: Lang, manifest: Manifest | undefined, r: Reading): string {
   const t = TEXT[lang];
   if (!Number.isFinite(r.height)) return t.outside;
   if (!(r.coherence >= MIN_COHERENCE)) return t.noise;

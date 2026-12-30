@@ -5,6 +5,9 @@ import { test } from "node:test";
 import { compare, legend, readingText } from "../src/sentences.ts";
 import { TEXT } from "../src/text.ts";
 
+/** A sentence as a reading says it: followed by the word on cracks. */
+const read = (lang, sentence) => `${sentence} ${TEXT[lang].cracks}`;
+
 const sentences = (lang, manifest) => (reading) => readingText(lang, manifest, reading);
 
 /** Tries movements around the printed margin, in the 0.1 mm steps scenes store. */
@@ -33,7 +36,7 @@ test("a margin of zero is no reading: neither a movement nor stillness", () => {
   for (const lang of ["es", "en"]) {
     for (const [version, reading] of [[1, { los: 0, sigma: 0 }], [1, { los: 7, sigma: 0 }], [2, { velocity: 0, ci95: 0 }], [2, { velocity: 7, ci95: 0 }]]) {
       const say = sentences(lang, { version, layers: { los: {} }, wavelength_m: 0.0555 });
-      assert.equal(say({ height: 1, coherence: 0.9, ...reading }), TEXT[lang].noValue);
+      assert.equal(say({ height: 1, coherence: 0.9, ...reading }), read(lang, TEXT[lang].noValue));
     }
     assert.equal(compare(lang, [0, 12, 24], [0, 0, 0], [0, 0, 0], 0, 2), TEXT[lang].spanUnknown("0", "24"));
   }
@@ -42,7 +45,7 @@ test("a margin of zero is no reading: neither a movement nor stillness", () => {
 test("a movement that is not said is never called smaller than a margin it may exceed", () => {
   // 5.4 mm is above a margin of 4.9, and prints as 5 beside ±5.
   const say = sentences("es", { version: 2, layers: {}, wavelength_m: 0.0555 });
-  assert.equal(say({ height: 1, coherence: 0.9, velocity: 5.4, ci95: 4.9 }), TEXT.es.stillRate("5"));
+  assert.equal(say({ height: 1, coherence: 0.9, velocity: 5.4, ci95: 4.9 }), read("es", TEXT.es.stillRate("5")));
   for (const [lang, words] of [["es", "no supera claramente el margen"], ["en", "does not clearly exceed the margin"]]) {
     for (const text of [TEXT[lang].still("5"), TEXT[lang].stillRate("5"), TEXT[lang].spanStill("0", "12", "5")]) {
       assert.ok(text.includes(words), text);
@@ -54,11 +57,11 @@ test("a movement is said only if it exceeds the margin as stored and as printed"
   const say = sentences("es", { version: 2, layers: {}, wavelength_m: 0.0555 });
   const at = (velocity, ci95) => say({ height: 1, coherence: 0.9, velocity, ci95 });
   // 3.4 exceeds 3.2 as stored, but prints as 3 beside a margin of 4.
-  assert.equal(at(3.4, 3.2), TEXT.es.stillRate("4"));
+  assert.equal(at(3.4, 3.2), read("es", TEXT.es.stillRate("4")));
   // 4.4 prints as 4 beside a margin of 4.
-  assert.equal(at(4.4, 3.2), TEXT.es.stillRate("4"));
-  assert.equal(at(4.6, 3.2), TEXT.es.towardRate("5", "4"));
-  assert.equal(at(-1.2, 0.1), TEXT.es.stillRate("1"));
+  assert.equal(at(4.4, 3.2), read("es", TEXT.es.stillRate("4")));
+  assert.equal(at(4.6, 3.2), read("es", TEXT.es.towardRate("5", "4")));
+  assert.equal(at(-1.2, 0.1), read("es", TEXT.es.stillRate("1")));
 });
 
 test("two dates: the movement said is never below the margin said", () => {
@@ -69,15 +72,15 @@ test("a series without a rate says why: too short, last date unmeasured, or not 
   for (const lang of ["es", "en"]) {
     const say = (days, series) =>
       sentences(lang, { version: 2, days, layers: {} })({ height: 1, coherence: 0.9, velocity: NaN, ci95: NaN, series });
-    assert.equal(say([0, 180, 348], [0, 1, 2]), TEXT[lang].noRateShort);
-    assert.equal(say([0, 180, 360], [0, 1, 2]), TEXT[lang].noRate);
+    assert.equal(say([0, 180, 348], [0, 1, 2]), read(lang, TEXT[lang].noRateShort));
+    assert.equal(say([0, 180, 360], [0, 1, 2]), read(lang, TEXT[lang].noRate));
     // A whole year whose last date gave no signal: no months are missing.
-    assert.equal(say([0, 180, 360], [0, 1, NaN]), TEXT[lang].noRateLast);
-    assert.equal(say([0, 360, 720], [0, 1, NaN]), TEXT[lang].noRateLast);
+    assert.equal(say([0, 180, 360], [0, 1, NaN]), read(lang, TEXT[lang].noRateLast));
+    assert.equal(say([0, 360, 720], [0, 1, NaN]), read(lang, TEXT[lang].noRateLast));
     // Both at once: a short series that also lost its last date.
-    assert.equal(say([0, 180, 348], [0, 1, NaN]), `${TEXT[lang].noRateShort} ${TEXT[lang].noLast}`);
-    assert.equal(say([0, 180, 360], [NaN, 0, 1]), TEXT[lang].noRateShort);
-    assert.equal(say([0, 180, 360], [NaN, NaN, NaN]), TEXT[lang].noRate);
+    assert.equal(say([0, 180, 348], [0, 1, NaN]), read(lang, `${TEXT[lang].noRateShort} ${TEXT[lang].noLast}`));
+    assert.equal(say([0, 180, 360], [NaN, 0, 1]), read(lang, TEXT[lang].noRateShort));
+    assert.equal(say([0, 180, 360], [NaN, NaN, NaN]), read(lang, TEXT[lang].noRate));
   }
 });
 
