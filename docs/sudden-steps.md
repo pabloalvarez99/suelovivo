@@ -1,5 +1,9 @@
 # Sudden steps between two passes
 
+The `steps` and `sudden` tables here were measured with the straight-line rate,
+at commit 82b4bce, and reproduce there. Since then a history under 360 days gets
+no rate at all, so on these short stacks the program no longer says "still".
+
 ## The negative result
 
 A block with a sharp edge that drops by a whole number of cycles (27.7 mm in
@@ -17,6 +21,14 @@ hidden steps. With 3 mm rms of delay per date, the best case tried found 10 %
 of a two-cycle step and every other case about 1 %, close to its own false
 alarms (table below). A sudden step that reads as still should be assumed to
 stay that way, with one orbit or two.
+
+## Limit: one jump is given a yearly rate
+
+Still ground that drops 20 mm once, half way through a year and a half, gets a
+yearly rate beyond its margin, as if it had been sinking all along
+(`one_sudden_jump_is_given_a_rate` in `crates/timeseries/src/tests.rs`). There is
+no detector for it. So every reading of a rate says that it is an average, which
+one sudden jump can also give, and to believe new cracks over the map.
 
 ## Rules fixed before measuring
 

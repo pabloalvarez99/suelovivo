@@ -23,6 +23,27 @@ const REWEIGHTINGS: usize = 20;
 /// it only sees the part of their noise that does not close around the network.
 /// Set on simulated histories 1 to 8 of `examples/detect.rs`.
 const PAIR_NOISE: f64 = 2.5;
+/// Days a history must span to get a rate: with less, a season and a trend
+/// cannot be told apart (`docs/seasonal-fit.md`).
+pub const MIN_RATE_DAYS: f64 = 360.0;
+/// Variance of the rate with a yearly cycle fitted, over that without it,
+/// beyond which the dates cannot separate the two.
+const MAX_INFLATION: f64 = 1000.0;
+/// A margin of the rate no larger than this, m/year, is zero but for rounding.
+/// No measurement has none: it marks data that is not there.
+const MIN_MARGIN: f64 = 1e-9;
+
+/// `v`, or NaN if it is exactly zero. A difference between two passes is never
+/// exactly zero when measured, but a hole filled with zeros is.
+fn measured(v: f32) -> f32 {
+    if v == 0.0 { f32::NAN } else { v }
+}
+
+/// A measured value that subtracting a reference has brought to exactly zero,
+/// kept apart from a hole by the smallest step there is.
+fn kept(v: f32) -> f32 {
+    if v == 0.0 { f32::MIN_POSITIVE } else { v }
+}
 
 /// An interferogram between two acquisition dates, `second` minus `first`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,23 +68,27 @@ pub struct PixelSeries {
     pub displacement: Vec<f64>,
     /// Dates that have a value, the first one included.
     pub dates: usize,
-    /// Least-squares linear rate, m/year. NaN with fewer than three dates:
-    /// two make a difference, not a trend.
+    /// Days from the first date with a value to the last.
+    pub span: f64,
+    /// Least-squares linear rate, m/year, fitted together with a yearly cycle,
+    /// so that a regular seasonal motion or delay is not taken for a trend.
+    /// NaN if `span` is under [`MIN_RATE_DAYS`]: say that months of data are
+    /// missing. Also NaN with fewer than five dates.
     pub velocity: f64,
     /// One standard error of the rate, m/year: the scatter of the series about
-    /// the line, plus the noise of the individual interferograms, which adds up
+    /// the line and cycle, plus the noise of the individual interferograms, which adds up
     /// along the network and leaves little trace in that scatter. Atmosphere
     /// that is correlated in time, and errors in the reference area, are not in
     /// it. NaN if no interferogram is redundant, since that noise is then
     /// unknown.
     pub velocity_sigma: f64,
     /// Half width of the 95 % interval of the rate, m/year: the standard error
-    /// times Student's t for `dates - 2` degrees of freedom, or for the number
+    /// times Student's t for `dates - 4` degrees of freedom, or for the number
     /// of redundant interferograms if that is smaller. This is the figure
     /// to show; with few dates it is far wider than two standard errors.
     ///
-    /// NaN, and `velocity` with it, when the margin cannot be known: fewer than
-    /// three dates, no redundant interferogram, or a date that only rejected
+    /// NaN, and `velocity` with it, when the margin cannot be known: a history
+    /// too short (see `velocity`), no redundant interferogram, or a date that only rejected
     /// interferograms tie to the rest.
     ///
     /// **It assumes the whole cycles were resolved.** Cycles wrong by the same
@@ -116,13 +141,16 @@ impl Network {
     }
 
     /// Solves one point. Observations with a non-finite value or a weight that
-    /// is not positive are ignored. `None` if nothing is tied to the first date.
+    /// is not positive are ignored, and so are observations of exactly zero:
+    /// that is how a hole filled with zeros looks. `None` if nothing is tied to
+    /// the first date.
     pub fn invert(&self, observations: &[f64], weights: &[f64]) -> Option<PixelSeries> {
         self.check();
         assert_eq!(observations.len(), self.pairs.len());
         assert_eq!(weights.len(), self.pairs.len());
         let usable: Vec<usize> = (0..self.pairs.len())
-            .filter(|&k| observations[k].is_finite() && weights[k] > 0.0 && weights[k].is_finite())
+            .filter(|&k| observations[k].is_finite() && observations[k] != 0.0)
+            .filter(|&k| weights[k] > 0.0 && weights[k].is_finite())
             .collect();
         let tied = self.tied(&usable);
         let mut column = vec![None; self.days.len()];
@@ -180,7 +208,12 @@ impl Network {
             })
             .collect();
         let dates = displacement.iter().filter(|v| v.is_finite()).count();
-        let (mut velocity, scatter) = rate(&self.days, &displacement);
+        let dated: Vec<f64> = (0..self.days.len())
+            .filter(|&d| displacement[d].is_finite())
+            .map(|d| self.days[d])
+            .collect();
+        let span = dated.last().map_or(0.0, |last| last - dated[0]);
+        let fit = rate(&self.days, &displacement).filter(|_| span >= MIN_RATE_DAYS);
         // Noise of the interferograms themselves, from what the network cannot
         // reconcile, carried through the inversion into the rate. Those taken
         // for unwrapping errors are left out.
@@ -195,9 +228,7 @@ impl Network {
         // unknown, and the normal equations below would be singular.
         let connected: Vec<usize> = kept.iter().map(|&(k, _)| k).collect();
         let held = self.tied(&connected) == tied;
-        let velocity_sigma = if dates < 3 || redundant == 0 || !held {
-            f64::NAN
-        } else {
+        let velocity_sigma = if let Some(fit) = fit.as_ref().filter(|_| redundant > 0 && held) {
             let mut normal = vec![0.0; unknowns * unknowns];
             let mut chi2 = 0.0;
             for &(k, r) in &kept {
@@ -212,31 +243,38 @@ impl Network {
                 }
                 chi2 += weights[k] * r * r;
             }
-            // How the rate depends on each date.
-            let years: Vec<f64> = (0..self.days.len())
-                .filter(|&d| displacement[d].is_finite())
-                .map(|d| self.days[d] / YEAR)
-                .collect();
-            let mean = years.iter().sum::<f64>() / years.len() as f64;
-            let sxx: f64 = years.iter().map(|t| (t - mean).powi(2)).sum();
-            // The first date has no unknown: it is zero by definition.
-            let slope: Vec<f64> = years[1..].iter().map(|t| (t - mean) / sxx).collect();
+            // How the rate depends on each date. The first one has no unknown:
+            // it is zero by definition.
+            let slope = fit.weights[1..].to_vec();
             linear::solve_positive(normal, slope.clone()).map_or(f64::NAN, |z| {
                 let spread: f64 = slope.iter().zip(&z).map(|(a, b)| a * b).sum();
-                (scatter * scatter + PAIR_NOISE * chi2 / redundant as f64 * spread).sqrt()
+                (fit.scatter.powi(2) + PAIR_NOISE * chi2 / redundant as f64 * spread).sqrt()
             })
-        };
-        let velocity_ci95 = if velocity_sigma.is_nan() {
-            // No rate without its margin: it would read as a measurement.
-            velocity = f64::NAN;
-            f64::NAN
         } else {
-            velocity_sigma * student95((dates - 2).min(redundant))
+            f64::NAN
+        };
+        // No rate without its margin: it would read as a measurement. Nor from a
+        // series that never changes, or with a margin of zero: both are what
+        // missing data looks like.
+        let varies = displacement
+            .iter()
+            .any(|v| v.is_finite() && v.abs() > MIN_MARGIN);
+        let (velocity, velocity_sigma, velocity_ci95) = match fit {
+            Some(fit) if varies => {
+                let margin = velocity_sigma * student95((dates - TERMS).min(redundant.max(1)));
+                if fit.slope.is_finite() && margin.is_finite() && margin > MIN_MARGIN {
+                    (fit.slope, velocity_sigma, margin)
+                } else {
+                    (f64::NAN, f64::NAN, f64::NAN)
+                }
+            }
+            _ => (f64::NAN, f64::NAN, f64::NAN),
         };
         let misfit = (residuals.iter().map(|r| r * r).sum::<f64>() / used.len() as f64).sqrt();
         Some(PixelSeries {
             displacement,
             dates,
+            span,
             velocity,
             velocity_sigma,
             velocity_ci95,
@@ -259,33 +297,72 @@ fn student95(freedom: usize) -> f64 {
     z + (z3 + z) / (4.0 * n) + (5.0 * z5 + 16.0 * z3 + 3.0 * z) / (96.0 * n * n)
 }
 
-/// Slope per year and its standard error, over the finite values.
-fn rate(days: &[f64], values: &[f64]) -> (f64, f64) {
+/// Coefficients of the fit: offset, rate, and a yearly sine and cosine.
+const TERMS: usize = 4;
+
+/// The rate of a history, with a yearly cycle fitted along with it.
+struct Rate {
+    /// m/year.
+    slope: f64,
+    /// Standard error from the scatter of the series about the fit alone.
+    scatter: f64,
+    /// How much each dated value, in order, moves the rate.
+    weights: Vec<f64>,
+}
+
+/// Least squares of `a + v·t + b·sin 2πt + c·cos 2πt`, `t` in years, over the
+/// finite values. `None` with no more values than coefficients, or with dates
+/// that cannot tell the cycle from the rate.
+fn rate(days: &[f64], values: &[f64]) -> Option<Rate> {
     let points: Vec<(f64, f64)> = days
         .iter()
         .zip(values)
         .filter(|(_, v)| v.is_finite())
         .map(|(&t, &v)| (t / YEAR, v))
         .collect();
-    let n = points.len() as f64;
-    let mean_t = points.iter().map(|p| p.0).sum::<f64>() / n;
-    let mean_v = points.iter().map(|p| p.1).sum::<f64>() / n;
-    let sxx: f64 = points.iter().map(|p| (p.0 - mean_t).powi(2)).sum();
-    let slope = points
+    let n = points.len();
+    if n <= TERMS {
+        return None;
+    }
+    let mean = points.iter().map(|p| p.0).sum::<f64>() / n as f64;
+    let rows: Vec<[f64; TERMS]> = points
         .iter()
-        .map(|p| (p.0 - mean_t) * (p.1 - mean_v))
-        .sum::<f64>()
-        / sxx;
-    let scatter: f64 = points
+        .map(|&(t, _)| {
+            let angle = std::f64::consts::TAU * t;
+            [1.0, t - mean, libm::sin(angle), libm::cos(angle)]
+        })
+        .collect();
+    let mut normal = vec![0.0; TERMS * TERMS];
+    let mut right = vec![0.0; TERMS];
+    for (row, &(_, v)) in rows.iter().zip(&points) {
+        for i in 0..TERMS {
+            right[i] += row[i] * v;
+            for j in 0..TERMS {
+                normal[i * TERMS + j] += row[i] * row[j];
+            }
+        }
+    }
+    let fit = linear::solve_positive(normal.clone(), right)?;
+    // The row of the inverse that belongs to the rate.
+    let row = linear::solve_positive(normal, vec![0.0, 1.0, 0.0, 0.0])?;
+    let spread: f64 = rows.iter().map(|x| (x[1]).powi(2)).sum();
+    // How much the cycle inflates the variance of the rate: past any use, the
+    // equations are singular but for rounding.
+    let inflation = row[1] * spread;
+    if !(inflation > 0.0 && inflation < MAX_INFLATION) {
+        return None;
+    }
+    let dot = |x: &[f64; TERMS], c: &[f64]| x.iter().zip(c).map(|(a, b)| a * b).sum::<f64>();
+    let residual: f64 = rows
         .iter()
-        .map(|p| (p.1 - mean_v - slope * (p.0 - mean_t)).powi(2))
+        .zip(&points)
+        .map(|(x, &(_, v))| (v - dot(x, &fit)).powi(2))
         .sum();
-    let sigma = if points.len() < 3 {
-        f64::NAN
-    } else {
-        (scatter / (n - 2.0) / sxx).sqrt()
-    };
-    (slope, sigma)
+    Some(Rate {
+        slope: fit[1],
+        scatter: (residual / (n - TERMS) as f64 * row[1]).sqrt(),
+        weights: rows.iter().map(|x| dot(x, &row)).collect(),
+    })
 }
 
 /// Every pixel of a stack.
@@ -298,6 +375,9 @@ pub struct Series {
     pub velocity_ci95: Raster<f32>,
     /// Dates behind each pixel; 0 where nothing could be solved.
     pub dates: Raster<u32>,
+    /// Days from the first to the last of them. Under [`MIN_RATE_DAYS`] there
+    /// is no rate because months of data are missing.
+    pub span: Raster<f32>,
     pub misfit: Raster<f32>,
 }
 
@@ -355,6 +435,7 @@ pub fn invert_stack(
         velocity_sigma: blank(),
         velocity_ci95: blank(),
         dates: Raster::new(width, height),
+        span: blank(),
         misfit: blank(),
     };
     let solve = |k: usize| {
@@ -378,6 +459,7 @@ pub fn invert_stack(
             out.velocity_sigma.data[k] = pixel.velocity_sigma as f32;
             out.velocity_ci95.data[k] = pixel.velocity_ci95 as f32;
             out.dates.data[k] = pixel.dates as u32;
+            out.span.data[k] = pixel.span as f32;
             out.misfit.data[k] = pixel.misfit as f32;
         }
     }
@@ -432,6 +514,9 @@ pub fn closure_errors(network: &Network, unwrapped: &[Raster<f32>]) -> Closure {
 /// no rate if the last date is unresolved, because a rate fitted to the calm
 /// dates before the ground got too fast to unwrap would read as still.
 ///
+/// A wrapped phase of exactly zero is taken as no data: a filled hole, or the
+/// same image on both sides.
+///
 /// The limit on whole cycles in [`PixelSeries::velocity_ci95`] applies.
 ///
 /// # Panics
@@ -451,7 +536,12 @@ pub fn invert_wrapped(
         .iter()
         .zip(coherence)
         .map(|(phase, coherence)| {
-            let solved = suelovivo_unwrap::unwrap(phase, coherence);
+            let phase = Raster {
+                width: phase.width,
+                height: phase.height,
+                data: phase.data.iter().map(|&p| measured(p)).collect(),
+            };
+            let solved = suelovivo_unwrap::unwrap(&phase, coherence);
             anchor(&solved.phase, &solved.component, still)
         })
         .collect();
@@ -560,7 +650,7 @@ pub fn anchor(phase: &Raster<f32>, component: &Raster<u32>, still: &[bool]) -> R
             (0..still.len())
                 .map(|k| {
                     if component.data[k] == label {
-                        phase.data[k] - median
+                        kept(phase.data[k] - median)
                     } else {
                         f32::NAN
                     }

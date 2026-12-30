@@ -7,6 +7,8 @@
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="data:," />
     <title>suelovivo</title>
+    <!-- Without scripts these would be empty boxes and dead buttons. -->
+    <noscript><style>#lang, figure, .details, #why, .answer dl, .answer details { display: none; }</style></noscript>
   </head>
   <body>
     <header>
@@ -18,6 +20,10 @@
         <h1 data-t="question">¿Se está moviendo el suelo?</h1>
         <p id="purpose" data-t="purpose">Así lo mide un satélite (ejemplo inventado).</p>
         <p id="short" class="warning"><a href="#warnings"><span id="short-text" data-t="short">No avisa derrumbes. Si ves grietas nuevas, créeles.</span> <span data-t="more">Ver más</span></a></p>
+        <noscript>
+          <p>Esta página necesita JavaScript para dibujar el mapa. Las advertencias y los enlaces oficiales se leen igual.</p>
+          <p lang="en">This page needs JavaScript to draw the map. <a href="#warnings-en">Read the warnings and official links in English</a>.</p>
+        </noscript>
       </section>
 
       <figure>
@@ -42,24 +48,50 @@
         <div id="legend">
           <div class="bar" aria-hidden="true"></div>
           <p id="key"></p>
+          <p id="faint-key" class="note" hidden><span class="dots" aria-hidden="true"></span> <span id="faint-text"></span></p>
         </div>
         <p id="reading" aria-live="polite"></p>
       </figure>
 
       <section id="warnings" aria-labelledby="warnings-title">
         <h2 id="warnings-title" data-t="warnings">Antes de creerle a este mapa</h2>
-        <p id="synthetic" class="warning" data-t="synthetic">Esto es un ejemplo inventado por un programa. No es ningún lugar real.</p>
+        <p id="synthetic" class="warning" data-t="synthetic">Esto es una simulación hecha por un programa. No es ningún lugar real y no dice nada sobre tu casa ni tu barrio.</p>
         <p id="limits" data-t="limits">No predice derrumbes ni avisa un derrumbe repentino, y no dice si tu casa es segura: que aquí no se vea movimiento no significa estar a salvo.</p>
-        <p id="season" data-t="season">El margen del ritmo anual vale solo si el suelo no sube y baja con las estaciones; si lo hace, puede fallar casi siempre.</p>
+        <p id="season" data-t="season">El margen del ritmo anual contuvo el valor verdadero al menos 92 de cada 100 veces en simulaciones donde el suelo sube y baja suavemente una vez al año (una onda sinusoidal). Con otro vaivén, aunque se repita igual cada año, en un ensayo bajó a 74 de cada 100.</p>
         <p id="sudden" data-t="sudden">Un hundimiento brusco entre dos pasadas puede verse como suelo quieto, mucho más chico de lo que fue, o hasta como si hubiera subido. Tener más fechas no lo arregla.</p>
-        <p id="sudden-example" data-t="suddenExample">Ejemplo, en una simulación: un hundimiento de 6,7 cm se vio como 1,1 cm (medidos en la línea de vista del satélite, en diagonal). Si ves grietas nuevas, créele a las grietas y no a este mapa.</p>
+        <p id="sudden-example" data-t="suddenExample">Ejemplo, en una simulación: un hundimiento de 6,7 cm se vio como 1,1 cm (medidos en la línea de vista del satélite, en diagonal). Si ves grietas nuevas, créeles a las grietas y no a este mapa.</p>
         <p id="unvalidated" data-t="unvalidated">Método sin validar: todavía no se ha comparado con GPS ni lo ha revisado un geólogo.</p>
         <p class="official">
-          <span id="official-text" data-t="official">Ante una emergencia o una grieta nueva, no uses esta página: sigue a la autoridad.</span>
+          <span id="official-text" data-t="official">Si el suelo se está deslizando o hundiendo, o si ves grietas nuevas o que se ensanchan en el suelo (ladera, camino o patio) o en una casa, o empiezan a inclinarse árboles, postes o muros, no esperes una alerta: aléjate primero y ponte a resguardo ya. Después avisa a Bomberos (132) o Carabineros (133) y a tu municipalidad. Una grieta vieja que no cambia, avísala igual a tu municipalidad. No uses esta página para decidir: sigue a la autoridad.</span>
           <a href="https://senapred.cl">SENAPRED</a> ·
           <a href="https://www.sismologia.cl">Centro Sismológico Nacional</a> ·
           <a href="https://www.sernageomin.cl">SERNAGEOMIN</a>
         </p>
+        <noscript>
+          <div id="warnings-en" lang="en">
+            <h2>Before you trust this map</h2>
+            <p>How a satellite measures it (invented example).</p>
+            <p>No collapse warnings. New cracks? Believe them.</p>
+            <p>If the ground is sliding or sinking, or if you see new cracks or cracks that widen in the ground (slope, road or yard) or in a house, or trees, posts or walls start to lean, do not wait for an alert: move away first and get to safety now. Then call the fire brigade (132) or the police (133) and tell your town hall. Report an old crack that does not change to your town hall too. Do not use this page to decide: follow the authorities. <a href="https://senapred.cl">SENAPRED</a> · <a href="https://www.sismologia.cl">Centro Sismológico Nacional</a> · <a href="https://www.sernageomin.cl">SERNAGEOMIN</a></p>
+            <p>This is a simulation made by a program. It is not a real place and says nothing about your home or neighbourhood.</p>
+            <p>It does not predict collapses or warn of a sudden collapse, and does not say whether your home is safe: seeing no movement here does not mean you are safe.</p>
+            <p>The margin of the yearly rate held the true value at least 92 times in 100 in simulations where the ground rises and falls smoothly once a year (a sine wave). With another swing, even one that repeats the same every year, one trial gave 74 in 100.</p>
+            <p>A sudden subsidence between two passes can look like still ground, much smaller than it was, or even as if the ground had risen. Having more dates does not fix it.</p>
+            <p>Example, in a simulation: a subsidence of 6.7 cm showed as 1.1 cm (measured along the satellite's line of sight, at a slant). If you see new cracks, believe the cracks, not this map.</p>
+            <p>Method not validated: it has not yet been checked against GPS or reviewed by a geologist.</p>
+            <p>With one year of data, few slow subsidences show; with more years they show better. In the simulation, the map painted one of 5 mm a year at 1 in 100 points of its centre with 1 year, 23 with 2 and 45 with 3: not seeing it does not mean the ground is still.</p>
+            <p>If the ground sinks … It showed up after:</p>
+            <ul>
+              <li>20 mm a year: about 1 year</li>
+              <li>10 mm a year: about 2 years</li>
+              <li>5 mm a year: not certain even after 3</li>
+            </ul>
+            <p>In a simulation, at the centre of a patch about 600 m across sinking straight down, with a pass every 12 days. The times are approximate and with real images the wait may be longer. It does not cover a sudden subsidence or say what happens next.</p>
+            <h3>If you live near a tailings deposit or a slope</h3>
+            <p>This page cannot tell you whether it is safe, and seeing no movement here does not mean you are safe: the satellite passes only every few days, sees nothing underground and cannot measure over earthworks or vegetation.</p>
+            <p>To learn what is known about that place, ask SERNAGEOMIN (geology, mining and tailings). For what to do and how to evacuate, ask SENAPRED and your municipality. This page replaces none of them.</p>
+          </div>
+        </noscript>
       </section>
 
       <div class="details">
@@ -89,12 +121,12 @@
         </div>
         <p id="zone-key" class="note" data-t="zoneKey" hidden></p>
         <p id="status" role="status"></p>
-        <noscript><p>Esta página necesita JavaScript para dibujar el mapa.</p></noscript>
       </div>
 
       <section class="answer">
         <p id="lead" data-t="lead"></p>
         <h2 data-t="wait">¿Cuánto hay que esperar para verlo?</h2>
+        <p id="slow" data-t="slow">Con un año de datos se ven pocos hundimientos lentos; con más años se ven mejor. En la simulación, el mapa pintaba uno de 5 mm por año en 1 de cada 100 puntos de su centro con 1 año, en 23 con 2 y en 45 con 3: que no se vea no significa que el suelo esté quieto.</p>
         <table id="wait">
           <thead>
             <tr><th scope="col" data-t="waitRate">Si la zona baja</th><th scope="col" data-t="waitTime">Se alcanzaba a ver en</th></tr>

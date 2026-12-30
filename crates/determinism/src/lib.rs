@@ -111,8 +111,8 @@ pub fn digest() -> u64 {
 
     // A series made from the phase itself, scaled to millimetres.
     let network = Network {
-        days: vec![0.0, 12.0, 24.0, 36.0],
-        pairs: [(0, 1), (1, 2), (2, 3), (0, 2), (1, 3)]
+        days: vec![0.0, 90.0, 180.0, 270.0, 360.0],
+        pairs: [(0, 1), (1, 2), (2, 3), (3, 4), (0, 2), (1, 3), (2, 4)]
             .map(|(first, second)| Pair { first, second })
             .to_vec(),
     };

@@ -7,6 +7,9 @@
 //! to the two before it, 0.2 rad of noise per interferogram, coherence 0.9.
 //! The right half of the grid moves away from the satellite as a block, either
 //! at a steady rate or all at once half way through the dates.
+//!
+//! The documented tables are from commit 82b4bce. Since then there is no rate
+//! under 360 days, and short stacks come out as unknown.
 
 use std::f64::consts::{PI, TAU};
 use suelovivo_timeseries::{Network, Pair, anchor, closure_errors, invert_stack};

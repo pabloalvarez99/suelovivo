@@ -26,9 +26,13 @@ function find(asked) {
 const server = createServer((request, response) => {
   const { file, type } = find(request.url);
   if (!file) return response.writeHead(404).end();
-  response.writeHead(200, { "content-type": type });
-  response.end(readFileSync(file));
+  const answer = () => response.writeHead(200, { "content-type": type }).end(readFileSync(file));
+  const path = new URL(request.url, "http://x").pathname;
+  if (held.has(path)) held.get(path).then(answer);
+  else answer();
 });
+/** Files that a test keeps waiting, each until its promise resolves. */
+const held = new Map();
 
 /**
  * The same files over a thin line: every answer waits `latency` ms, and all of
@@ -75,7 +79,7 @@ after(async () => {
 });
 
 /** A fresh tab at the given screen size, with a way to run code in it. */
-async function open({ width, height, mobile, fontSize = 16, cpu = 1 }, { socket } = main, at = url) {
+async function open({ width, height, mobile, fontSize = 16, cpu = 1, script = true }, { socket } = main, at = url) {
   const { targetId } = await cdp(socket, "Target.createTarget", { url: "about:blank" });
   const { sessionId } = await cdp(socket, "Target.attachToTarget", { targetId, flatten: true });
   const call = (method, params) => cdp(socket, method, params, sessionId);
@@ -104,8 +108,9 @@ async function open({ width, height, mobile, fontSize = 16, cpu = 1 }, { socket 
   await call("Page.setFontSizes", { fontSizes: { standard: fontSize } });
   await call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
   await call("Emulation.setCPUThrottlingRate", { rate: cpu });
+  await call("Emulation.setScriptExecutionDisabled", { value: !script });
   await call("Page.navigate", { url: at });
-  await until('document.getElementById("key")?.textContent.length > 0', 600);
+  await until(script ? 'document.getElementById("key")?.textContent.length > 0' : 'document.readyState === "complete"', 600);
   const speak = async (lang) => {
     if (!(await run(`document.documentElement.lang.startsWith("${lang}")`))) await run('document.getElementById("lang").click()');
   };
@@ -146,7 +151,7 @@ const problem = (selector, anywhere = false, block = "") => `(() => {
 })()`;
 
 test("the list still covers every kind of protection", () => {
-  assert.deepEqual(guarded.texts.map((t) => t.kind).sort(), ["agency", "example-first", "limits", "nearby", "season", "short", "simulation", "sudden", "sudden-example", "unvalidated", "wait-limits", "whom-to-ask"]);
+  assert.deepEqual(guarded.texts.map((t) => t.kind).sort(), ["agency", "example-first", "limits", "nearby", "season", "short", "simulation", "slow", "sudden", "sudden-example", "unvalidated", "wait-limits", "whom-to-ask"]);
   for (const name of ["SENAPRED", "SERNAGEOMIN"]) assert.ok(guarded.links.some((l) => l.name === name), name);
 });
 
@@ -231,10 +236,10 @@ test("a span of the series is told in words, with its margin", async () => {
   const said = () => page.run('document.getElementById("moved").textContent');
   const move = (id, value) =>
     page.run(`{ const n = document.getElementById("${id}"); n.value = "${value}"; n.dispatchEvent(new Event("input")); }`);
-  assert.match(await said(), /^Del día 0 al 360, .* se acercó \d+ mm al satélite \(margen: al menos ±\d+ mm\)/);
+  assert.match(await said(), /^Del día 0 al 360, la diferencia medida en este punto es de \d+ mm .*\(margen: al menos ±\d+ mm, y puede ser mayor\)/);
   await move("from", 15);
   await move("to", 16);
-  assert.match(await said(), /^Del día 180 al 192 no se distingue .* margen de ±\d+ mm/);
+  assert.match(await said(), /^Del día 180 al 192, la diferencia medida no supera claramente el margen, que es de al menos ±\d+ mm/);
   await move("to", 15);
   assert.equal(await said(), "Elige dos fechas distintas.");
   await page.close();
@@ -373,9 +378,43 @@ test("the map is read with the arrow keys alone", async () => {
   };
   const before = await read();
   await press("ArrowRight", 39);
-  await page.until(`document.getElementById("reading").textContent !== ${JSON.stringify(before)}`);
-  assert.match(await read(), /mm|no se sabe/);
+  await page.until('/mm|no se sabe/.test(document.getElementById("reading").textContent)');
+  assert.notEqual(await read(), before);
   await page.close();
+});
+
+test("a reading is never shown beside the marker of another point", async () => {
+  // Two tiles of the series wait from the start, in a browser with no offline copy of them.
+  const browser = await launch();
+  const arrive = {};
+  for (const tile of ["0_0", "2_2"]) held.set(`/data/series/series/${tile}.i16.gz`, new Promise((resolve) => (arrive[tile] = resolve)));
+  try {
+    const page = await open(screens.phone, browser);
+    await page.speak("es");
+    await page.run('document.getElementById("example-series").click()');
+    await page.until('document.getElementById("key").textContent.length > 0 && !document.getElementById("status").textContent');
+    const tap = (at) => page.run(`{
+      const map = document.getElementById("map"), box = map.getBoundingClientRect();
+      map.dispatchEvent(new MouseEvent("click", { clientX: box.left + box.width * ${at}, clientY: box.top + box.height * ${at} }));
+    }`);
+    const read = () => page.run('document.getElementById("reading").textContent');
+    await tap(0.5);
+    await tap(0.05);
+    await sleep(700);
+    assert.equal(await read(), "Leyendo este punto…");
+    assert.equal(await page.run('document.getElementById("history").hidden'), true, "the curve of the first point stays");
+    arrive["0_0"]();
+    await page.until('/mm|no se sabe/.test(document.getElementById("reading").textContent)');
+    // A point already read must not keep its text while the next one is on its way.
+    await tap(0.95);
+    assert.equal(await read(), "Leyendo este punto…");
+    arrive["2_2"]();
+    await page.until('/mm|no se sabe/.test(document.getElementById("reading").textContent)');
+  } finally {
+    for (const go of Object.values(arrive)) go();
+    held.clear();
+    await browser.stop();
+  }
 });
 
 test("the chosen language is remembered, on both pages", async () => {
@@ -441,3 +480,27 @@ for (const wideFont of [false, true]) test(`on a phone the purpose, the short wa
   }
   await page.close();
 });
+
+for (const [screen, size] of Object.entries(screens)) {
+  test(`without JavaScript the warnings and official links can be read: ${screen}`, async () => {
+    const page = await open({ ...size, script: false });
+    const wrong = [];
+    for (const { selector, kind, es, en } of guarded.texts.filter((t) => !["example-first", "agency", "slow", "wait-limits", "sudden-example"].includes(t.kind))) {
+      const found = await page.run(problem(selector, true));
+      if (found) wrong.push(`${kind} ${found}`);
+      assert.ok(es && en);
+    }
+    const more = await page.run(problem('#short [data-t="more"]', true));
+    if (more) wrong.push(`the link to the warnings ${more}`);
+    assert.equal(await page.run(`getComputedStyle(document.querySelector('#short [data-t="more"]')).textDecorationLine`), "underline");
+    const english = await page.run('document.getElementById("warnings-en")?.innerText ?? ""');
+    for (const { kind, en } of guarded.texts.filter((t) => ["short", "limits", "season", "sudden", "unvalidated"].includes(t.kind))) {
+      if (!english.includes(en)) wrong.push(`${kind} is not there in English`);
+    }
+    for (const site of ["senapred.cl", "sernageomin.cl"]) {
+      assert.ok(await page.run(`[...document.querySelectorAll("#warnings-en a")].some((a) => a.href.includes("${site}") && a.checkVisibility())`), site);
+    }
+    assert.deepEqual(wrong, []);
+    await page.close();
+  });
+}

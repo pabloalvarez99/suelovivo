@@ -89,7 +89,7 @@ released on 2024-11-08. [Product metadata](https://hyp3-examples.s3.amazonaws.co
 ### Scale
 
 Run `nice -n 15 scripts/unwrap-scale.sh` on Linux. One release-mode process per
-row and scene on one sc1 core, with the host under load. Time and peak RSS include
+row and scene on one core of an 8-core desktop processor, with the machine under load. Time and peak RSS include
 synthetic input generation and validation.
 
 | Square side | Clean wall / CPU (s) | Weak corridor wall / CPU (s) | Clean peak RSS (MiB) | Weak corridor peak RSS (MiB) |

@@ -10,7 +10,7 @@ read as good news.
 
 ## In this repository
 
-- A span with no movement says it is smaller than the margin and that this does
+- A span with no movement says it does not clearly exceed the margin and that this does
   not mean the ground is still (`spanStill` in `web/src/text.ts`).
 - The page says it cannot tell whether a place is safe (`nearText`, `limits`).
 - Pixels that cannot be resolved are "no se sabe", not zero (`README.md`,

@@ -21,7 +21,8 @@ import h5py
 import numpy as np
 
 LOOKS = (4, 16)
-MONTHS = (3, 6, 12, 24, 36)
+# A rate needs a year of history, so nothing shorter is compared.
+MONTHS = (12, 24, 36)
 MONTH = 30.44
 
 

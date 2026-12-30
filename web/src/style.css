@@ -104,6 +104,7 @@ figure { min-width: 0; }
 #wait th, #wait td { text-align: left; font-weight: 400; padding: 0.3rem 0.5rem 0.3rem 0; border-bottom: 1px solid var(--soft); }
 #wait thead th { font-weight: 600; }
 .hatch { display: inline-block; width: 1.5rem; height: 0.9rem; vertical-align: middle; border: 1px solid var(--rule); background: repeating-linear-gradient(135deg, #afafaf 0 4px, #4f4f4f 4px 6px); }
+.dots { display: inline-block; width: 1.5rem; height: 0.9rem; vertical-align: middle; border: 1px solid var(--rule); background: radial-gradient(circle, #4f4f4f 1.5px, #e4e4e4 2px) 0 0 / 6px 6px; }
 .days { display: flex; justify-content: space-between; }
 .span { border: 0; border-top: 1px solid var(--rule); margin: 0.5rem 0; padding: 0.5rem 0 0; min-width: 0; }
 .span legend { font-weight: 600; padding: 0; }
@@ -143,5 +144,6 @@ figure { min-width: 0; }
   figcaption { font-size: 0.95rem; margin-bottom: 0.2rem; }
 }
 #short a { display: block; color: inherit; min-height: 2.75rem; }
+#short [data-t="more"] { color: var(--link); text-decoration: underline; }
 #warnings { margin: 0.75rem 0; }
 #warnings h2 { font-size: 1.1rem; margin: 0.5rem 0; }

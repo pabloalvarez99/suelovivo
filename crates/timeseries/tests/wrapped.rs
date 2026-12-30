@@ -1,5 +1,5 @@
 //! Wrapped interferograms to rates: what cannot be known must not read as still.
-//! Phase stacks without a radar simulation: 8 dates every 12 days, each tied to
+//! Phase stacks without a radar simulation: 8 dates every 60 days, each tied to
 //! the two before it, a little noise per interferogram.
 
 use std::f64::consts::{PI, TAU};
@@ -11,7 +11,7 @@ const WAVELENGTH: f64 = 0.055_465_76;
 
 fn network() -> Network {
     Network {
-        days: (0..8).map(|d| 12.0 * f64::from(d)).collect(),
+        days: (0..8).map(|d| 60.0 * f64::from(d)).collect(),
         pairs: (1..8_usize)
             .flat_map(|second| {
                 (second.saturating_sub(2)..second).map(move |first| Pair { first, second })
@@ -20,7 +20,7 @@ fn network() -> Network {
     }
 }
 
-/// `cycles(x, y)` of phase gained every 12 days, coherence `quality(x, y)`,
+/// `cycles(x, y)` of phase gained from one date to the next, coherence `quality(x, y)`,
 /// and the left fifth of the grid known to be still.
 fn solve(cycles: impl Fn(f64, f64) -> f64, quality: impl Fn(f64, f64) -> f32) -> (Series, Closure) {
     let network = network();
@@ -57,9 +57,9 @@ fn solve(cycles: impl Fn(f64, f64) -> f64, quality: impl Fn(f64, f64) -> f32) ->
     invert_wrapped(&network, &phase, &coherence, WAVELENGTH, &still)
 }
 
-/// m/year toward the satellite of ground gaining `cycles` every 12 days.
+/// m/year toward the satellite of ground gaining `cycles` from date to date.
 fn rate(cycles: f64) -> f64 {
-    -cycles * WAVELENGTH / 2.0 / 12.0 * 365.25
+    -cycles * WAVELENGTH / 2.0 / 60.0 * 365.25
 }
 
 /// Distance from a point right of the middle.
@@ -87,7 +87,7 @@ fn check(series: &Series, cycles: impl Fn(f64, f64) -> f64, near: f64) -> usize 
 
 #[test]
 fn a_narrow_fast_bowl_is_right_or_unknown() {
-    // Peaks in cycles every 12 days: the last one is faster than can be sampled.
+    // Peaks in cycles from date to date: the last one is faster than can be sampled.
     for (peak, least) in [(0.2, 150), (0.45, 40), (1.5, 0), (4.0, 0)] {
         let bowl = move |x: f64, y: f64| peak * (-(from_centre(x, y) / 5.0).powi(2)).exp();
         let (series, _) = solve(bowl, |_, _| 0.9);
@@ -128,4 +128,53 @@ fn a_step_that_triplets_catch_gets_no_rate() {
     assert!(closure.failed.data[moved] > 0);
     assert!(series.velocity.data[moved].is_nan() && series.displacement[7].data[moved].is_nan());
     assert!(series.velocity.data[32 * SIDE + 20].abs() < 0.02);
+}
+
+#[test]
+fn a_hole_filled_with_zeros_is_unknown_not_still() {
+    // Two passes in the middle of the series reach one block of ground as a
+    // phase of exactly zero, with good coherence.
+    let network = network();
+    let flat = |value: f32| Raster {
+        width: SIDE,
+        height: SIDE,
+        data: vec![value; SIDE * SIDE],
+    };
+    let hole = |k: usize| k % SIDE >= 40 && k / SIDE >= 40;
+    let mut phase = Vec::new();
+    for (n, pair) in network.pairs.iter().enumerate() {
+        let steps = (pair.second - pair.first) as f32;
+        let mut raster = flat(0.0);
+        for (k, v) in raster.data.iter_mut().enumerate() {
+            *v = 0.3 * steps + 0.05 * libm::sinf((n * 7 + k) as f32);
+        }
+        if [pair.first, pair.second].iter().any(|d| (3..5).contains(d)) {
+            for (k, v) in raster.data.iter_mut().enumerate() {
+                if hole(k) {
+                    *v = 0.0;
+                }
+            }
+        }
+        phase.push(raster);
+    }
+    let coherence = vec![flat(0.9); network.pairs.len()];
+    let still: Vec<bool> = (0..SIDE * SIDE).map(|k| k % SIDE < SIDE / 5).collect();
+    let (series, _) = invert_wrapped(&network, &phase, &coherence, WAVELENGTH, &still);
+    for k in (0..SIDE * SIDE).filter(|&k| hole(k)) {
+        for date in [3, 4, 7] {
+            assert!(
+                series.displacement[date].data[k].is_nan(),
+                "{k} date {date}"
+            );
+        }
+        assert!(series.velocity.data[k].is_nan(), "{k}");
+        assert!(series.velocity_ci95.data[k].is_nan(), "{k}");
+    }
+    assert!(series.displacement[7].data[20 * SIDE + 20].is_finite());
+
+    // Nothing but zeros is nothing at all.
+    let zeros = vec![flat(0.0); network.pairs.len()];
+    let (series, _) = invert_wrapped(&network, &zeros, &coherence, WAVELENGTH, &still);
+    assert!(series.velocity.data.iter().all(|v| v.is_nan()));
+    assert!(series.displacement[7].data.iter().all(|v| v.is_nan()));
 }
