@@ -14,6 +14,8 @@ const uniform = (a, b) => {
 };
 /** What a layer of 0.1 steps keeps of a value, as scene::encode does. */
 const stored = (v) => Math.round(Math.fround(v) / 0.1) * 0.1;
+/** A margin is rounded up instead, and one that is not above zero is missing. */
+const storedMargin = (v) => (v > 0 ? Math.max(Math.ceil(Math.fround(v) / 0.1 - 1e-4), 1) * 0.1 : NaN);
 
 const series = { version: 2, layers: {}, wavelength_m: 0.055 };
 const pair = { version: 1, layers: { los: {} }, wavelength_m: 0.055 };
@@ -50,7 +52,7 @@ for (const [name, manifest, factor, keys] of [
       // Around the margin, where it matters.
       const value = (uniform(0, 1) < 0.5 ? -1 : 1) * uniform(0, 1.5) * margin;
       const v = stored(value);
-      const s = stored(margin / factor);
+      const s = storedMargin(margin / factor);
       const said = readingText(lang, manifest, reading({ [keys[0]]: v, [keys[1]]: s }));
       if (!MOVED[lang].test(said)) continue;
       moved++;
@@ -63,7 +65,7 @@ for (const [name, manifest, factor, keys] of [
 
   test(`${name}: a value of zero is never a movement`, () => {
     for (const margin of [0, 0.04, 0.1, 3]) {
-      const said = readingText("es", manifest, reading({ [keys[0]]: 0, [keys[1]]: stored(margin / factor) }));
+      const said = readingText("es", manifest, reading({ [keys[0]]: 0, [keys[1]]: storedMargin(margin / factor) }));
       assert.ok(!MOVED.es.test(said), `margin ${margin}: ${said}`);
     }
   });

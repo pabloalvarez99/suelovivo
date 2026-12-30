@@ -24,7 +24,9 @@ with generated inputs; a counterexample is a defect until shown otherwise.
    a movement below its margin is still not stated as a movement.
 6. **Sign and units go and come back.** Negating every observation negates the
    rate and keeps the margin; adding a consistent steady motion adds exactly its
-   rate; encoding returns each value within half a step, with its sign.
+   rate; encoding returns each measured value within half a step, with its sign.
+   A margin is not a measured value: it is never rounded down or stored as zero,
+   and one that is not above zero is stored as missing.
 7. **A tiny change in the input does not turn the answer around.** Changing
    observations by a micrometre changes rate and margin by little, and never
    turns "towards" into "away".

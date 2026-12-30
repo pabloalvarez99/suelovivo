@@ -77,16 +77,36 @@ proptest! {
     #![proptest_config(config())]
 
     #[test]
-    fn a_value_comes_back_within_half_a_step_with_its_sign(v in -3000.0f32..3000.0) {
-        for layer in SIGNED.into_iter().chain(UNSIGNED) {
-            let top = layer.scale() * 32767.0;
-            let v = if UNSIGNED.contains(&layer) { v.abs() } else { v };
+    fn a_value_comes_back_within_half_a_step_with_its_sign(
+        v in prop_oneof![1 => Just(0.0f32), 1 => -0.2f32..0.2, 6 => -3000.0f32..3000.0],
+    ) {
+        for layer in SIGNED.into_iter().chain([Layer::Misfit]) {
+            let v = if layer == Layer::Misfit { v.abs() } else { v };
             let back = decode(layer, &encode(layer, &[v]), 0);
-            let back = back.expect("a number never becomes missing");
-            if f64::from(v).abs() <= top {
+            let back = back.expect("a measured number never becomes missing");
+            if f64::from(v).abs() <= layer.scale() * 32767.0 {
                 prop_assert!((back - f64::from(v)).abs() <= layer.scale() / 2.0 + 1e-9, "{} {} {}", layer.name(), v, back);
             }
             prop_assert!(back * f64::from(v) >= 0.0, "{} turned {} into {}", layer.name(), v, back);
+        }
+    }
+
+    /// A margin is not a movement: it comes back never narrower and never
+    /// zero, and one that is not above zero bounds nothing, so it is missing.
+    #[test]
+    fn a_margin_comes_back_never_narrower_or_is_missing(
+        v in prop_oneof![1 => Just(0.0f32), 1 => -0.2f32..0.2, 6 => -3000.0f32..3000.0],
+    ) {
+        for layer in [Layer::Sigma, Layer::VelocityCi95] {
+            let back = decode(layer, &encode(layer, &[v]), 0);
+            if v > 0.0 {
+                let back = back.expect("a margin above zero never becomes missing");
+                let over = back - f64::from(v);
+                prop_assert!(back > 0.0, "{} turned {} into {}", layer.name(), v, back);
+                prop_assert!(over >= -1e-4 * layer.scale() - 1e-9 && over <= layer.scale() + 1e-9, "{} {} {}", layer.name(), v, back);
+            } else {
+                prop_assert_eq!(back, None, "{} {}", layer.name(), v);
+            }
         }
     }
 
