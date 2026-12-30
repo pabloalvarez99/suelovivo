@@ -46,6 +46,8 @@ const REFERENCE: (f64, f64, f64) = (-900.0, 700.0, 400.0);
 #[derive(Default)]
 struct Tally {
     seen: [(usize, usize); 3],
+    /// The same, as the map paints it: see `painted`.
+    painted: [(usize, usize); 3],
     covered: (usize, usize),
     false_alarms: (usize, usize),
     half_widths: Vec<f64>,
@@ -57,6 +59,13 @@ struct Tally {
 fn add(t: &mut (usize, usize), hit: bool) {
     t.0 += usize::from(hit);
     t.1 += 1;
+}
+
+/// Whether the map paints it as moving away: `stands` in crates/bindings/src/render.rs,
+/// in the whole millimetres a year the page prints. No margin paints nothing.
+fn painted(rate: f64, ci: f64) -> bool {
+    let (rate, ci) = (rate * 1e3, ci * 1e3);
+    rate < -ci && rate.abs().round() > ci.ceil()
 }
 
 fn percent(t: (usize, usize)) -> f64 {
@@ -310,6 +319,11 @@ fn run(
                     continue;
                 }
                 add(&mut tally.no_margin, !ci.is_finite());
+                for (b, &(e, n, _)) in BOWLS.iter().enumerate() {
+                    if away(k, (e, n)) < 100.0 {
+                        add(&mut tally.painted[b], painted(got, ci));
+                    }
+                }
                 if !ci.is_finite() {
                     continue;
                 }
@@ -368,14 +382,14 @@ fn main() {
         first + seeds - 1
     );
     println!(
-        "| passes | months | 5 mm/yr seen | 10 mm/yr seen | 20 mm/yr seen | false alarms | truth inside the 95 % interval | median half width, mm/yr | rate RMS error, mm/yr | no margin |"
+        "| passes | months | 5 mm/yr seen | 10 mm/yr seen | 20 mm/yr seen | false alarms | truth inside the 95 % interval | median half width, mm/yr | rate RMS error, mm/yr | no margin | 5, 10 and 20 mm/yr painted, of all points |"
     );
-    println!("|---|---|---|---|---|---|---|---|---|---|");
+    println!("|---|---|---|---|---|---|---|---|---|---|---|");
     for (&months, t) in MONTHS.iter().zip(&tallies).filter(|(_, t)| t.covered.1 > 0) {
         let length = passes_within(&days, months);
         let n = t.covered.1 as f64;
         println!(
-            "| {length} | {months:.0} | {:.0} % | {:.0} % | {:.0} % | {:.1} % | {:.1} % | {:.1} | {:.1} | {:.1} % |",
+            "| {length} | {months:.0} | {:.0} % | {:.0} % | {:.0} % | {:.1} % | {:.1} % | {:.1} | {:.1} | {:.1} % | {:.0} %, {:.0} %, {:.0} % |",
             percent(t.seen[0]),
             percent(t.seen[1]),
             percent(t.seen[2]),
@@ -384,6 +398,9 @@ fn main() {
             median(&t.half_widths) * 1e3,
             (t.error2 / n).sqrt() * 1e3,
             percent(t.no_margin),
+            percent(t.painted[0]),
+            percent(t.painted[1]),
+            percent(t.painted[2]),
         );
     }
 }

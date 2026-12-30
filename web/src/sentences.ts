@@ -86,7 +86,7 @@ export function legend(lang: Lang, manifest: Manifest, painted: boolean, isSerie
   // Rings are drawn also in a scene that carries no margin at all (NaN).
   if (painted ? margin === undefined : marginMm <= 0) return { text: isSeries ? `${t.noRateKey} ${t.onlySim}` : t.noKey, bar: false, faint: false };
   if (!painted) return { text: t.ringsKey(ringMm(lang, manifest), margin), bar: true, faint: false };
-  if (!(rangeMm > 0)) return { text: isSeries ? `${t.noneStands} ${t.onlySim}` : t.noneStands, bar: false, faint: true };
+  if (!(rangeMm > 0)) return { text: isSeries ? `${t.noTrendStands} ${t.onlySim}` : t.noneStands, bar: false, faint: true };
   const range = number(lang, rangeMm);
   return { text: isSeries ? t.rateKey(range, margin!) : t.mmKey(range, margin), bar: true, faint: true };
 }

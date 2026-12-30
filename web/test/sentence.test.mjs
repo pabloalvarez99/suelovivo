@@ -104,7 +104,7 @@ test("a legend whose margin is zero says there is no measurement and explains no
       }
     }
     assert.equal(legend(lang, manifest, true, true, 40, Number.NaN).text, `${t.noRateKey} ${t.onlySim}`);
-    assert.equal(legend(lang, manifest, true, true, 0, 6).text, `${t.noneStands} ${t.onlySim}`);
+    assert.equal(legend(lang, manifest, true, true, 0, 6).text, `${t.noTrendStands} ${t.onlySim}`);
     assert.equal(legend(lang, manifest, true, true, 40, 6).text, t.rateKey("40", "6"));
   }
 });

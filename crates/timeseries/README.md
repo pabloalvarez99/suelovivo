@@ -49,15 +49,18 @@ that only rejected ones tie to the rest) gets no rate either.
 On 12 seeds that were not used to set it (9 to 20, `-- 12` with `FIRST=9`), a
 pass every 12 days, atmosphere 3 mm rms per pass:
 
-| months | truth inside the 95 % interval | false alarms on still ground | 5 mm/yr seen | 10 mm/yr seen | 20 mm/yr seen |
-|---|---|---|---|---|---|
-| 12 | 94.5 % | 6.2 % | 7 % | 36 % | 83 % |
-| 15 | 96.5 % | 3.6 % | 25 % | 78 % | 96 % |
-| 18 | 96.3 % | 3.8 % | 38 % | 88 % | 95 % |
-| 21 | 96.1 % | 4.8 % | 43 % | 91 % | 95 % |
-| 24 | 95.1 % | 5.8 % | 44 % | 98 % | 95 % |
-| 30 | 94.0 % | 7.2 % | 65 % | 100 % | 95 % |
-| 36 | 94.6 % | 6.9 % | 77 % | 100 % | 99 % |
+| months | truth inside the 95 % interval | false alarms on still ground | 5 mm/yr seen | 10 mm/yr seen | 20 mm/yr seen | 5, 10 and 20 mm/yr painted |
+|---|---|---|---|---|---|---|
+| 12 | 94.5 % | 6.2 % | 7 % | 36 % | 83 % | 1 %, 29 %, 81 % |
+| 15 | 96.5 % | 3.6 % | 25 % | 78 % | 96 % | 16 %, 65 %, 95 % |
+| 18 | 96.3 % | 3.8 % | 38 % | 88 % | 95 % | 15 %, 72 %, 94 % |
+| 21 | 96.1 % | 4.8 % | 43 % | 91 % | 95 % | 26 %, 85 %, 94 % |
+| 24 | 95.1 % | 5.8 % | 44 % | 98 % | 95 % | 23 %, 94 %, 94 % |
+| 30 | 94.0 % | 7.2 % | 65 % | 100 % | 95 % | 48 %, 99 %, 94 % |
+| 36 | 94.6 % | 6.9 % | 77 % | 100 % | 99 % | 45 %, 100 %, 97 % |
+
+"Seen" leaves out the points with no margin and compares exact values. "Painted" is what the map shows: whole
+millimetres, over every point with a history, and no margin counts as not painted. The page quotes "painted".
 
 Under a year there is no rate, so there are no rows for 3, 6 or 9 months.
 

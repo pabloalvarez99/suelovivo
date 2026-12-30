@@ -34,8 +34,8 @@
     {
       "kind": "season",
       "selector": "#season",
-      "es": "El margen del ritmo anual contiene el valor verdadero al menos 92 de cada 100, en simulación y con un vaivén anual regular; si el suelo se mueve de otra forma, puede fallar bastante más.",
-      "en": "The margin of the yearly rate holds the true value at least 92 times in 100, in simulation and with a regular yearly swing; if the ground moves some other way, it can miss far more often.",
+      "es": "El margen del ritmo anual contuvo el valor verdadero al menos 92 de cada 100 veces en simulaciones donde el suelo sube y baja suavemente una vez al año (una onda sinusoidal). Con otro vaivén, aunque se repita igual cada año, en un ensayo bajó a 74 de cada 100.",
+      "en": "The margin of the yearly rate held the true value at least 92 times in 100 in simulations where the ground rises and falls smoothly once a year (a sine wave). With another swing, even one that repeats the same every year, one trial gave 74 in 100.",
       "in": "#warnings"
     },
     {
@@ -84,8 +84,8 @@
       "kind": "slow",
       "selector": "#slow",
       "anywhere": true,
-      "es": "Con un año de datos se ven pocos hundimientos lentos; con más años se ven mejor. En la simulación, uno de 5 mm por año se alcanzaba a ver en 7 de cada 100 puntos de su centro con 1 año, en 44 con 2 y en 77 con 3.",
-      "en": "With one year of data, few slow subsidences show; with more years they show better. In the simulation, one of 5 mm a year showed at 7 in 100 points of its centre with 1 year, 44 with 2 and 77 with 3."
+      "es": "Con un año de datos se ven pocos hundimientos lentos; con más años se ven mejor. En la simulación, el mapa pintaba uno de 5 mm por año en 1 de cada 100 puntos de su centro con 1 año, en 23 con 2 y en 45 con 3: que no se vea no significa que el suelo esté quieto.",
+      "en": "With one year of data, few slow subsidences show; with more years they show better. In the simulation, the map painted one of 5 mm a year at 1 in 100 points of its centre with 1 year, 23 with 2 and 45 with 3: not seeing it does not mean the ground is still."
     },
     {
       "kind": "wait-limits",

@@ -36,7 +36,7 @@ test("every state of the legend keeps its notices", () => {
         // The rings are the phase itself: they are drawn whether or not anything exceeds its margin.
         const colours = state === "something stands" || (view === "rings" && state === "nothing stands");
         const needs = [colours ? "slant" : "still", ...(isSeries ? ["simulation"] : [])];
-        states.push([`${view} legend, ${state}`, lang, `${key.text} ${key.faint ? TEXT[lang].faint : ""}`, needs]);
+        states.push([`${view} legend, ${state}`, lang, `${key.text} ${key.faint ? TEXT[lang][isSeries ? "faintTrend" : "faint"] : ""}`, needs]);
       }
     }
   }

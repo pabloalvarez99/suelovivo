@@ -94,5 +94,5 @@ Histories never used before (seeds 51 to 58 of `examples/detect.rs`) lowered it.
 At 36 months with a winter gap and a yearly sine of 15 mm, the truth was inside
 the margin at 92.5 % of the affected points, and the 93 % of the rule was not
 met. With a half-year harmonic of 30 % and 12 months it was 74.4 %. The page
-therefore says "at least 92 in 100", only with a regular yearly swing, and that
-it can miss far more often otherwise.
+therefore says "at least 92 times in 100" only for the swing it was tested with,
+a sine once a year, and beside it that a trial with another swing gave 74.

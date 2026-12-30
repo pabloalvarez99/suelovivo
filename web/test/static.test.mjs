@@ -47,3 +47,13 @@ test("without JavaScript every Spanish text about the map has its English pair",
   assert.ok(seen >= 15, `only ${seen} texts seen`);
   assert.deepEqual(missing, []);
 });
+
+test("in English without JavaScript, what to do in an emergency comes before any waiting time", () => {
+  const english = read("index.html").match(/<div id="warnings-en"[\s\S]*?<\/noscript>/)[0];
+  const at = (words) => {
+    assert.ok(english.includes(words), words);
+    return english.indexOf(words);
+  };
+  for (const site of ["In an emergency, or if a new crack appears", "https://senapred.cl"]) assert.ok(at(site) < at("With one year of data"), site);
+  assert.ok(at("In an emergency") < at("This is a simulation"));
+});
