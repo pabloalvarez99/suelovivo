@@ -74,7 +74,8 @@ test("a series without a rate says why: too short, last date unmeasured, or not 
     // A whole year whose last date gave no signal: no months are missing.
     assert.equal(say([0, 180, 360], [0, 1, NaN]), TEXT[lang].noRateLast);
     assert.equal(say([0, 360, 720], [0, 1, NaN]), TEXT[lang].noRateLast);
-    assert.equal(say([0, 180, 348], [0, 1, NaN]), TEXT[lang].noRateShort);
+    // Both at once: a short series that also lost its last date.
+    assert.equal(say([0, 180, 348], [0, 1, NaN]), `${TEXT[lang].noRateShort} ${TEXT[lang].noLast}`);
     assert.equal(say([0, 180, 360], [NaN, 0, 1]), TEXT[lang].noRateShort);
     assert.equal(say([0, 180, 360], [NaN, NaN, NaN]), TEXT[lang].noRate);
   }
