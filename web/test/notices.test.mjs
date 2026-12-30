@@ -1,7 +1,9 @@
 // What must be said in every state of the legend and of the comparison between
 // dates. A notice that one state has and another lost is how readers get misled.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { HOW } from "../src/how-text.ts";
 import { compare, legend } from "../src/sentences.ts";
 import { TEXT } from "../src/text.ts";
 
@@ -69,15 +71,18 @@ test("signs on a slope, a road or a house also mean moving away first, and telli
     es: [/grietas nuevas/, /se ensanchan/, /en el suelo \(ladera, camino o patio\) o en una casa, sus muros o cimientos/, /inclinarse árboles, postes o muros/],
     en: [/new cracks/, /widen/, /in the ground \(slope, road or yard\) or in a house, its walls or foundations/, /trees, posts or walls start to lean/],
   };
-  const order = { es: ["aléjate primero", "ponte a resguardo ya", "Después avisa", "132", "133", "municipalidad"], en: ["move away first", "get to safety now", "Then call", "132", "133", "town hall"] };
+  const order = {
+    es: ["aléjate primero", "ponte a resguardo ya", "Después avisa", "132", "133", "municipalidad", "Retorna solo cuando las autoridades locales así lo indiquen."],
+    en: ["move away first", "get to safety now", "Then call", "132", "133", "town hall", "Return only when the local authorities say so."],
+  };
   const told = {
     es: [
-      "Si una grieta no crece o no sabes desde cuándo está, avísala igual a tu municipalidad.",
-      "Si la primera vez que miras ya hay árboles, postes o muros inclinados, avísalo igual a tu municipalidad.",
+      "Si no ves ninguna de esas señales, avisa igual a tu municipalidad de cualquier grieta, aunque no sepas desde cuándo está.",
+      "Si no ves ninguna de esas señales y la primera vez que miras ya hay árboles, postes o muros inclinados, avísalo igual a tu municipalidad.",
     ],
     en: [
-      "If a crack is not growing or you do not know how long it has been there, report it to your town hall too.",
-      "If trees, posts or walls are already leaning the first time you look, report that to your town hall too.",
+      "If you see none of those signs, still tell your town hall about any crack, even if you do not know how long it has been there.",
+      "If you see none of those signs and trees, posts or walls are already leaning the first time you look, report that to your town hall too.",
     ],
   };
   for (const lang of ["es", "en"]) {
@@ -90,4 +95,39 @@ test("signs on a slope, a road or a house also mean moving away first, and telli
     const at = order[lang].map((words) => text.indexOf(words));
     assert.deepEqual(at, at.filter((i) => i >= 0).sort((a, b) => a - b), `${lang}: ${text}`);
   }
+});
+
+// Read on its own, "report it to your town hall" can keep someone beside a widening crack. So every
+// sentence that says to tell the town hall waits for the order to move away, or for no sign at all.
+test("nothing says to tell the town hall before getting away from a sign", () => {
+  const rules = {
+    es: { tells: /(avisa|avísal[oa])\b.*municipalidad/i, waits: /^(Después |Si no ves ninguna de esas señales\b)/, order: "aléjate primero" },
+    en: { tells: /\b(tell|report)\b.*town hall/i, waits: /^(Then |If you see none of those signs\b)/, order: "move away first" },
+  };
+  const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
+  const guarded = JSON.parse(read("protected-texts.json")).texts;
+  const blocks = [];
+  for (const lang of ["es", "en"]) {
+    for (const words of [TEXT, HOW]) for (const value of Object.values(words[lang])) if (typeof value === "string") blocks.push([lang, value]);
+    for (const text of guarded) blocks.push([lang, text[lang]]);
+  }
+  for (const name of ["index.html", "how.html"]) {
+    // One block per paragraph or span, as a reader gets it.
+    for (const [, , inner] of read(name).matchAll(/<(p|span|li|td)\b[^>]*>([\s\S]*?)<\/\1>/g)) {
+      const text = inner.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+      for (const lang of ["es", "en"]) blocks.push([lang, text]);
+    }
+  }
+  const wrong = new Set();
+  let seen = 0;
+  for (const [lang, block] of blocks) {
+    const { tells, waits, order } = rules[lang];
+    for (const sentence of block.split(/(?<=\.)\s+/).filter((part) => tells.test(part))) {
+      seen++;
+      const act = block.indexOf(order);
+      if (!waits.test(sentence) || act < 0 || act > block.indexOf(sentence)) wrong.add(sentence);
+    }
+  }
+  assert.ok(seen >= 24, `only ${seen} sentences seen`);
+  assert.deepEqual([...wrong], []);
 });
