@@ -5,6 +5,10 @@ body:
   - type: markdown
     attributes:
       value: |
+        **Ante una emergencia, una grieta nueva o cualquier señal de peligro, deja de usar esta página y sigue las instrucciones de las autoridades. Si hay peligro o dudas de tu seguridad, ponte a resguardo de inmediato, sin esperar una alerta.**
+
+        **In an emergency, if you see a new crack, or at any sign of danger, stop using this page and follow official instructions. If you are in danger or unsure whether you are safe, get to safety immediately. Do not wait for an alert.**
+
         **Ante una emergencia no escribas un issue: llama al 131 (ambulancia), 132 (bomberos) o 133 (Carabineros).** Nadie lee esto al momento.
 
         **In an emergency do not write an issue: call 131 (ambulance), 132 (fire brigade) or 133 (police).** Nobody reads this right away.
