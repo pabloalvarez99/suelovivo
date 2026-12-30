@@ -24,7 +24,7 @@ for (const [name, words] of [["index.html", TEXT], ["how.html", HOW]]) {
 
   test(`${name}: without JavaScript the warnings are also there in English`, () => {
     const english = [...read(name).matchAll(/<noscript>([\s\S]*?)<\/noscript>/g)].map((m) => plain(m[1])).join(" ");
-    const keys = name === "how.html" ? ["limits", "unvalidated", "official", "officialExamples", "officialFlowIf", "officialFlow", "officialAfter"] : ["short", "synthetic", "limits", "season", "sudden", "suddenExample", "unvalidated", "official", "officialExamples", "officialFlowIf", "officialFlow", "officialAfter", "near", "nearText", "nearAsk"];
+    const keys = name === "how.html" ? ["limits", "unvalidated", "official", "officialExamples", "officialAfter"] : ["short", "synthetic", "limits", "season", "sudden", "suddenExample", "unvalidated", "official", "officialExamples", "officialAfter", "near", "nearText", "nearAsk"];
     for (const key of keys) assert.ok(english.includes(words.en[key]), `${key} is missing`);
     for (const site of ["senapred.cl", "sismologia.cl", "sernageomin.cl"]) {
       assert.equal([...read(name).matchAll(/<noscript>[\s\S]*?<\/noscript>/g)].some((m) => m[0].includes(site)), true, site);

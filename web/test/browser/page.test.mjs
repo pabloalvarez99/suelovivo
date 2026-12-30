@@ -152,7 +152,7 @@ const problem = (selector, anywhere = false, block = "") => `(() => {
 })()`;
 
 test("the list still covers every kind of protection", () => {
-  assert.deepEqual(guarded.texts.map((t) => t.kind).sort(), ["agency", "agency", "agency", "agency", "agency", "example-first", "limits", "nearby", "season", "short", "simulation", "slow", "sudden", "sudden-example", "unvalidated", "wait-limits", "whom-to-ask"]);
+  assert.deepEqual(guarded.texts.map((t) => t.kind).sort(), ["agency", "agency", "agency", "example-first", "limits", "nearby", "season", "short", "simulation", "slow", "sudden", "sudden-example", "unvalidated", "wait-limits", "whom-to-ask"]);
   for (const name of ["SENAPRED", "SERNAGEOMIN"]) assert.ok(guarded.links.some((l) => l.name === name), name);
 });
 
@@ -253,7 +253,7 @@ test("the explainer keeps its warnings and can be read without motion", async ()
     // The previous language's page is still there until this one has loaded.
     await page.until(`location.search === "?lang=${lang}" && document.readyState === "complete"`);
     await page.run("window.scrollTo(0, 0)");
-    for (const selector of ["#limits", "#unvalidated", "#official-text", "#official-examples", "#official-flow", "#official-after"]) {
+    for (const selector of ["#limits", "#unvalidated", "#official-text", "#official-examples", "#official-after", 'a[href="https://senapred.cl/aluviones/"]']) {
       assert.equal(await page.run(problem(selector)), "", `${lang} ${selector}`);
     }
     for (const { href } of guarded.links) assert.equal(await page.run(problem(`a[href="${href}"]`)), "", `${lang} ${href}`);
@@ -472,7 +472,7 @@ for (const wideFont of [false, true]) test(`on a phone the order comes first, th
     assert.ok(order.bottom <= purpose.top && purpose.bottom <= short.top + 1 && short.bottom <= map.top, lang);
     assert.ok(warnings.top >= reading.bottom && warnings.top - reading.bottom < 40, `${lang}: the warnings start ${warnings.top - reading.bottom} px after the reading`);
     // A wide font may need a third line for the short warning; every word stays at its size.
-    assert.ok(wideFont || await page.run('(() => { const s = document.getElementById("short-text"); return s.getClientRects().length <= 2; })()'), `${lang}: the short warning takes more than two lines`);
+    assert.ok(wideFont || await page.run('(() => { const s = document.getElementById("short-text"); return s.getClientRects().length <= 3; })()'), `${lang}: the short warning takes more than three lines`);
     await page.run('document.querySelector("#short a").click()');
     await page.until('location.hash === "#warnings" && document.getElementById("warnings").getBoundingClientRect().top < innerHeight / 2');
     await page.run("scrollTo(0, 0)");
@@ -495,11 +495,11 @@ test("the first paragraph of the notice is on the first screen, on the map and t
             const box = (id) => document.getElementById(id).getBoundingClientRect();
             const range = document.createRange(), text = document.getElementById("official-text").firstChild;
             range.setStart(text, 0), range.setEnd(text, 1);
-            const parts = ["official-text", "official-examples", "official-flow", "official-after"].map(box);
+            const parts = ["official-text", "official-examples", "official-after"].map(box);
             const map = document.getElementById("map");
             return {
               starts: Math.round(parts[0].top), firstLine: Math.round(range.getBoundingClientRect().bottom), ends: Math.round(parts[0].bottom),
-              all: Math.round(parts[3].bottom), map: map && Math.round(map.getBoundingClientRect().bottom), screen: innerHeight,
+              all: Math.round(parts.at(-1).bottom), map: map && Math.round(map.getBoundingClientRect().bottom), screen: innerHeight,
               unfolded: parts.every((part, i) => part.height > 0 && (i === 0 || part.top >= parts[i - 1].bottom)) && !document.querySelector(".order details, details .order"),
               bold: Number(getComputedStyle(document.getElementById("official-text")).fontWeight),
             };

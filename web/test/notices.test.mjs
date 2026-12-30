@@ -64,9 +64,9 @@ test("every state of the comparison between dates keeps its notices", () => {
   check(states);
 });
 
-// The notice is four paragraphs, read in this order.
-const PARTS = ["official", "officialExamples", "officialFlowIf", "officialFlow", "officialAfter"];
-const notice = (words) => `${words.official} ${words.officialExamples} ${words.officialFlowIf}${words.officialFlow} ${words.officialAfter}`;
+// The notice is three paragraphs, read in this order.
+const PARTS = ["official", "officialExamples", "officialAfter"];
+const notice = (words) => PARTS.map((key) => words[key]).join(" ");
 
 // A closed list of signs always leaves someone out: the general rule leads and the list is examples.
 test("the first paragraph covers any emergency, a new crack and any sign of danger", () => {
@@ -89,7 +89,7 @@ test("nothing says to tell the municipality before getting to safety", () => {
     en: { tells: /\b(notify|report)\b.*municipality/i, waits: /^(Once safe\b|If there is no immediate danger\b)/, order: "get to safety" },
   };
   const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
-  const plain = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  const plain = (html) => html.replace(/<a\b[^>]*>[^<]*<\/a>/g, " ").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
   const guarded = JSON.parse(read("protected-texts.json")).texts.filter((text) => text.kind === "agency");
   const blocks = [];
   for (const lang of ["es", "en"]) {
@@ -112,4 +112,31 @@ test("nothing says to tell the municipality before getting to safety", () => {
     }
   }
   assert.deepEqual([...wrong], []);
+});
+
+// A route or a shelter that is right for one reader leads another onto a bridge or a cracked house.
+// The page only says to get away from a watercourse, and sends the rest to SENAPRED's guide.
+test("near a watercourse the notice only says to get away, and links the official guide", () => {
+  const ends = {
+    es: "Cerca de una quebrada o un cauce, aléjate de él ya, sin cruzarlo ni pasar por puentes.",
+    en: "Near a ravine or a watercourse, move away from it now, without crossing it or using bridges.",
+  };
+  const routes = { es: /punto de encuentro|costado|terreno alto|piso alto|techo/i, en: /meeting point|sideways|uphill|high.*ground|upper floor|roof/i };
+  for (const lang of ["es", "en"]) {
+    assert.ok(TEXT[lang].officialExamples.endsWith(ends[lang]), lang);
+    assert.doesNotMatch(notice(TEXT[lang]), routes[lang]);
+  }
+  for (const name of ["index.html", "how.html"]) {
+    const html = readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
+    assert.equal(html.split('href="https://senapred.cl/aluviones/"').length - 1, 2, `${name}: the guide, in both languages`);
+  }
+});
+
+// "Once safe, call" read alone makes someone who cannot get out wait to ask for rescue.
+test("whoever cannot get out calls from where they are, before anything about once safe", () => {
+  const says = {
+    es: "Si no puedes salir, llama desde donde estás a Bomberos (132) o Carabineros (133).",
+    en: "If you cannot get out, call the fire service (132) or Carabineros (133) from where you are.",
+  };
+  for (const lang of ["es", "en"]) assert.ok(TEXT[lang].officialAfter.startsWith(says[lang]), `${lang}: ${TEXT[lang].officialAfter}`);
 });

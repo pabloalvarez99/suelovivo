@@ -14,8 +14,8 @@
     {
       "kind": "short",
       "selector": "#short-text",
-      "es": "No avisa derrumbes. Si ves grietas nuevas, créeles.",
-      "en": "No collapse warnings. New cracks? Believe them."
+      "es": "No avisa derrumbes. Si ves grietas nuevas o que se ensanchan, créeles.",
+      "en": "No collapse warnings. New or widening cracks? Believe them."
     },
     {
       "kind": "simulation",
@@ -68,26 +68,14 @@
     {
       "kind": "agency",
       "selector": "#official-examples",
-      "es": "Algunos ejemplos son suelo que se desliza o se hunde, grietas nuevas o que se ensanchan en el suelo o en cualquier construcción, árboles, postes o muros que empiezan a inclinarse, un estruendo cerca de un cauce o agua que se enturbia, sube o baja de golpe.",
-      "en": "Examples include ground sliding or sinking, new or widening cracks in the ground or in any structure, trees, poles or walls starting to lean, a loud rumble near a watercourse, or water suddenly turning muddy, rising or falling."
-    },
-    {
-      "kind": "agency",
-      "selector": "#official-flow-if",
-      "es": "Ante riesgo de aluvión",
-      "en": "If there is a risk of a mud and debris flow"
-    },
-    {
-      "kind": "agency",
-      "selector": "#official-flow",
-      "es": ", ve al punto de encuentro oficial. Si no hay uno, sal hacia un costado del cauce y sube a terreno alto y estable, sin cruzarlo. Si el aluvión se acerca y no tienes una salida segura, sube a un piso alto o al techo.",
-      "en": ", go to the official meeting point. If there is none, move sideways away from the channel and uphill to high, stable ground without crossing the channel. If the flow is approaching and you have no safe way out, get to an upper floor or the roof."
+      "es": "Algunos ejemplos son suelo que se desliza o se hunde, grietas nuevas o que se ensanchan en el suelo o en cualquier construcción, árboles, postes o muros que empiezan a inclinarse, un estruendo cerca de un cauce o agua que se enturbia, sube o baja de golpe. Cerca de una quebrada o un cauce, aléjate de él ya, sin cruzarlo ni pasar por puentes.",
+      "en": "Examples include ground sliding or sinking, new or widening cracks in the ground or in any structure, trees, poles or walls starting to lean, a loud rumble near a watercourse, or water suddenly turning muddy, rising or falling. Near a ravine or a watercourse, move away from it now, without crossing it or using bridges."
     },
     {
       "kind": "agency",
       "selector": "#official-after",
-      "es": "Tras ponerte a salvo, llama a Bomberos (132) o Carabineros (133) y avisa a la municipalidad. Regresa solo cuando lo autoricen las autoridades locales. Si no hay peligro inmediato, informa a la municipalidad de cualquier grieta o de árboles, postes o muros ya inclinados, aunque no sepas desde cuándo.",
-      "en": "Once safe, call the fire service (132) or Carabineros, Chile’s police (133), and notify the local municipality. Return only when local authorities say it is safe. If there is no immediate danger, report any cracks or leaning trees, poles or walls to the local municipality, even if you do not know how long they have been that way."
+      "es": "Si no puedes salir, llama desde donde estás a Bomberos (132) o Carabineros (133). Tras ponerte a salvo, llama a Bomberos (132) o Carabineros (133) y avisa a la municipalidad. Regresa solo cuando lo autoricen las autoridades locales. Si no hay peligro inmediato, informa a la municipalidad de cualquier grieta o de árboles, postes o muros ya inclinados, aunque no sepas desde cuándo.",
+      "en": "If you cannot get out, call the fire service (132) or Carabineros (133) from where you are. Once safe, call the fire service (132) or Carabineros, Chile’s police (133), and notify the local municipality. Return only when local authorities say it is safe. If there is no immediate danger, report any cracks or leaning trees, poles or walls to the local municipality, even if you do not know how long they have been that way."
     },
     {
       "kind": "nearby",
