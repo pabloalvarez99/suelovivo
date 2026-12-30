@@ -34,8 +34,8 @@
     {
       "kind": "season",
       "selector": "#season",
-      "es": "El margen del ritmo anual contiene el valor verdadero al menos 93 de cada 100, en simulación y con un vaivén anual regular; si el suelo se mueve de otra forma, puede fallar bastante más.",
-      "en": "The margin of the yearly rate holds the true value at least 93 times in 100, in simulation and with a regular yearly swing; if the ground moves some other way, it can miss far more often.",
+      "es": "El margen del ritmo anual contiene el valor verdadero al menos 92 de cada 100, en simulación y con un vaivén anual regular; si el suelo se mueve de otra forma, puede fallar bastante más.",
+      "en": "The margin of the yearly rate holds the true value at least 92 times in 100, in simulation and with a regular yearly swing; if the ground moves some other way, it can miss far more often.",
       "in": "#warnings"
     },
     {

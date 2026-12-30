@@ -299,6 +299,28 @@ fn a_yearly_cycle_is_not_taken_for_a_trend() {
     }
 }
 
+/// Not wanted, but so: the page must say that a rate may be one jump
+/// (`web/test/cracks.test.mjs`). If this ever fails, change its words too.
+#[test]
+fn one_sudden_jump_is_given_a_rate() {
+    // Still ground that drops 20 mm once, half way through a year and a half.
+    let net = network(46);
+    let mut noise = gaussian(0x9e37_79b9_7f4a_7c15);
+    let air: Vec<f64> = net.days.iter().map(|_| 0.001 * noise()).collect();
+    let at = |d: usize| air[d] - if d >= 23 { 0.020 } else { 0.0 };
+    let obs: Vec<f64> = net
+        .pairs
+        .iter()
+        .map(|p| at(p.second) - at(p.first))
+        .enumerate()
+        .map(|(k, v)| v + hair(k))
+        .collect();
+    let got = net.invert(&obs, &vec![1.0; obs.len()]).unwrap();
+    println!("{} +- {}", got.velocity, got.velocity_ci95);
+    assert!(got.velocity < -0.010, "{}", got.velocity);
+    assert!(-got.velocity > got.velocity_ci95, "{}", got.velocity_ci95);
+}
+
 #[test]
 fn under_a_year_there_is_no_rate() {
     for (dates, rated) in [(30, false), (31, true)] {

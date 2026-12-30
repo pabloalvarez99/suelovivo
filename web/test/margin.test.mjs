@@ -7,11 +7,11 @@ const source = readFileSync(new URL("../src/text.ts", import.meta.url), "utf8");
 test("the yearly margin is only quoted with the condition it was tested under", () => {
   const notes = [...source.matchAll(/^ {2}rateMarginNote: "(.*)",$/gm)].map((m) => m[1]);
   assert.equal(notes.length, 2);
-  assert.match(notes[0], /al menos 93 de cada 100, en simulación y con un vaivén anual regular\..*puede fallar bastante más/);
-  assert.match(notes[1], /at least 93 times in 100, in simulation and with a regular yearly swing\..*it can miss far more often/);
+  assert.match(notes[0], /al menos 92 de cada 100, en simulación y con un vaivén anual regular\..*puede fallar bastante más/);
+  assert.match(notes[1], /at least 92 times in 100, in simulation and with a regular yearly swing\..*it can miss far more often/);
   const seasons = [...source.matchAll(/^ {2}season: "(.*)",$/gm)].map((m) => m[1]);
-  assert.match(seasons[0], /al menos 93 de cada 100, en simulación y con un vaivén anual regular/);
-  assert.match(seasons[1], /at least 93 times in 100, in simulation and with a regular yearly swing/);
+  assert.match(seasons[0], /al menos 92 de cada 100, en simulación y con un vaivén anual regular/);
+  assert.match(seasons[1], /at least 92 times in 100, in simulation and with a regular yearly swing/);
 });
 
 const rust = (path) => readFileSync(new URL(`../../crates/timeseries/${path}`, import.meta.url), "utf8");
