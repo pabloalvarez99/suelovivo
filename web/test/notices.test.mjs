@@ -98,7 +98,7 @@ test("nothing says to tell the municipality before getting to safety", () => {
   }
   for (const name of ["index.html", "how.html"]) {
     const html = read(name);
-    blocks.push(["es", plain(html.match(/<div class="order">([\s\S]*?)<\/div>/)?.[1] ?? "")]);
+    blocks.push(["es", plain([...html.matchAll(/<div (?:id="what-to-do" )?class="order">([\s\S]*?)<\/div>/g)].map((m) => m[1]).join(" "))]);
     blocks.push(["en", plain(html.match(/<div id="warnings-en"[\s\S]*?<\/div>/)?.[0] ?? "")]);
   }
   const wrong = new Set();

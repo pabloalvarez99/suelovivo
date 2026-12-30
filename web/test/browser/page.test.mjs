@@ -457,19 +457,23 @@ test("works with the browser's storage blocked", async () => {
   }
 });
 
-// The order to move away comes first, even though it takes the map off the first screen.
-for (const wideFont of [false, true]) test(`on a phone the order comes first, then the purpose, the short warning and the map, and the rest is one tap away${wideFont ? ", with a wide font" : ""}`, async () => {
+// The general rule and whom to call, then the map, then the rest of the notice.
+for (const wideFont of [false, true]) test(`on a phone the first paragraph and the numbers come before the map, the rest of the notice right after it${wideFont ? ", with a wide font" : ""}`, async () => {
   const page = await open(screens.phone);
   for (const lang of ["es", "en"]) {
     await page.go(`?lang=${lang}`);
     await page.until(`document.readyState === "complete" && document.documentElement.lang.startsWith("${lang}") && document.querySelector("#map.born") !== null`);
     if (wideFont) await widen(page);
     const box = (id) => page.run(`(({ top, bottom, height }) => ({ top: top + scrollY, bottom: bottom + scrollY, height }))(document.getElementById("${id}").getBoundingClientRect())`);
-    const [order, purpose, short, map, reading, warnings] = [await box("official-after"), await box("purpose"), await box("short-text"), await box("map"), await box("reading"), await box("warnings")];
+    const [first, call, purpose, short, map, reading, rest, warnings] = [await box("official-text"), await box("call"), await box("purpose"), await box("short-text"), await box("map"), await box("reading"), await box("what-to-do"), await box("warnings")];
     const screen = await page.run("innerHeight");
     console.log(`# ${lang}${wideFont ? ", wide font" : ""}: the map ends ${Math.round(map.bottom)} px down a screen of ${screen}`);
-    assert.ok(order.bottom <= purpose.top && purpose.bottom <= short.top + 1 && short.bottom <= map.top, lang);
-    assert.ok(warnings.top >= reading.bottom && warnings.top - reading.bottom < 40, `${lang}: the warnings start ${warnings.top - reading.bottom} px after the reading`);
+    assert.ok(first.bottom <= call.top && call.bottom <= purpose.top && purpose.bottom <= short.top + 1 && short.bottom <= map.top, lang);
+    assert.ok(rest.top >= reading.bottom && rest.top - reading.bottom < 40, `${lang}: the rest of the notice starts ${rest.top - reading.bottom} px after the reading`);
+    assert.ok(warnings.top >= rest.bottom && warnings.top - rest.bottom < 40, `${lang}: the warnings start ${warnings.top - rest.bottom} px after the notice`);
+    await page.run('document.getElementById("what-link").click()');
+    await page.until('location.hash === "#what-to-do" && document.getElementById("what-to-do").getBoundingClientRect().top < innerHeight / 2');
+    await page.run("scrollTo(0, 0)");
     // A wide font may need a third line for the short warning; every word stays at its size.
     assert.ok(wideFont || await page.run('(() => { const s = document.getElementById("short-text"); return s.getClientRects().length <= 2; })()'), `${lang}: the short warning takes more than two lines`);
     await page.run('document.querySelector("#short a").click()');
@@ -495,8 +499,10 @@ test("the first paragraph of the notice is on the first screen, on the map and t
             const range = document.createRange(), text = document.getElementById("official-text").firstChild;
             range.setStart(text, 0), range.setEnd(text, 1);
             const parts = ["official-text", "official-examples", "official-flow", "official-after"].map(box);
-            const map = document.getElementById("map");
+            const map = document.getElementById("map"), call = document.getElementById("call");
             return {
+              second: Math.round(parts[1].top), flow: Math.round(parts[2].top), call: call && Math.round(call.getBoundingClientRect().bottom), mapTop: map && Math.round(map.getBoundingClientRect().top),
+              numbers: call ? [...call.querySelectorAll("a")].map((a) => a.getAttribute("href")).join() : "",
               starts: Math.round(parts[0].top), firstLine: Math.round(range.getBoundingClientRect().bottom), ends: Math.round(parts[0].bottom),
               all: Math.round(parts[3].bottom), map: map && Math.round(map.getBoundingClientRect().bottom), screen: innerHeight,
               unfolded: parts.every((part, i) => part.height > 0 && (i === 0 || part.top >= parts[i - 1].bottom)) && !document.querySelector(".order details, details .order"),
@@ -504,7 +510,8 @@ test("the first paragraph of the notice is on the first screen, on the map and t
             };
           })()`);
           const where = `${width}x${height} ${(fontSize / 16) * 100}% ${name} ${lang}`;
-          console.log(`# order, ${where}: starts ${at.starts}, first paragraph ends ${at.ends}, notice ends ${at.all}, screen ${at.screen}${at.map ? `, map ends ${at.map}` : ""}`);
+          console.log(`# order, ${where}: starts ${at.starts}, first paragraph ends ${at.ends}, notice ends ${at.all}, screen ${at.screen}, examples start ${at.second}, flow starts ${at.flow}${at.map ? `, numbers end ${at.call}, map ${at.mapTop} to ${at.map}` : ""}`);
+          if (!path) assert.ok(at.numbers === "tel:132,tel:133" && at.call <= at.mapTop && at.map <= at.second, `${where}: ${at.numbers} ${at.call} ${at.mapTop} ${at.map} ${at.second}`);
           if ((fontSize === 16 ? at.ends : at.firstLine) > at.screen) late.push(`${where}: ${at.starts} to ${at.ends} of ${at.screen}`);
           assert.ok(at.unfolded && at.bold >= 700, where);
         }

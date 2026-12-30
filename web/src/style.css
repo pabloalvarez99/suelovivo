@@ -80,6 +80,8 @@ dd { margin: 0 0 0.5rem; }
 .official { border-top: 1px solid var(--rule); padding-top: 0.75rem; }
 .order { border-bottom: 1px solid var(--rule); padding-bottom: 0.5rem; }
 #official-text { font-weight: 700; }
+#call, .order p:has(> #what-link) { margin: 0; }
+#call a, #what-link { display: inline-block; padding: 0.65rem 0; }
 a { color: var(--link); }
 summary { cursor: pointer; min-height: 2.75rem; padding-top: 0.6rem; }
 [hidden] { display: none !important; }
@@ -87,7 +89,7 @@ summary { cursor: pointer; min-height: 2.75rem; padding-top: 0.6rem; }
   main { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 0 2rem; align-items: start; }
   .intro { grid-column: 1 / -1; }
   /* Beside the map here; under it on a phone. */
-  figure, .details, .why { grid-column: 1; }
+  #what-to-do, figure, .details, .why { grid-column: 1; }
   #warnings, .answer { grid-column: 2; }
 }
 
@@ -132,7 +134,7 @@ figure { min-width: 0; }
 .how .faint { opacity: 0.7; }
 .answer h2 { font-size: 1.1rem; margin: 1rem 0 0.5rem; }
 
-/* On a phone the purpose, the short warning and the whole map share the first screen. */
+/* A phone: tight above the map, so that it comes up sooner. */
 @media (max-width: 51.99rem) {
   header { padding: 0.25rem 0; }
   h1 { margin: 0.4rem 0 0.2rem; font-size: 1.4rem; }
