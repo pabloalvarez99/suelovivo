@@ -1,7 +1,9 @@
 // Drives the built page (dist/) in a headless Chromium over the DevTools protocol.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 // A URL path keeps its slashes on every system.
 import { normalize } from "node:path/posix";
@@ -53,6 +55,9 @@ function slowServer({ latency, bytesPerSecond }) {
       body = gzipSync(body);
       headers["content-encoding"] = "gzip";
     }
+    // GitHub Pages names each file's version, and does not send it again while it holds.
+    headers.etag = `"${createHash("sha256").update(body).digest("hex").slice(0, 16)}"`;
+    if (request.headers["if-none-match"] === headers.etag) return response.writeHead(304, headers).end();
     response.writeHead(200, headers);
     for (let i = 0; i < body.length && !response.destroyed; i += 4096) {
       const piece = body.subarray(i, i + 4096);
@@ -294,6 +299,46 @@ test("on a slow phone and a slow network the map arrives in time, and opens offl
     net.server.closeAllConnections();
     net.server.close();
     await browser.stop();
+  }
+});
+
+test("a new version is saved from the server, not from what the browser still holds", async () => {
+  const copy = mkdtempSync(join(tmpdir(), "suelovivo-next-"));
+  cpSync(dist, copy, { recursive: true });
+  // Like GitHub Pages: any file may be kept for ten minutes without asking again.
+  const host = createServer((request, response) => {
+    const path = normalize(new URL(request.url, "http://x").pathname);
+    const file = join(copy, path === "/" ? "index.html" : path);
+    if (!existsSync(file)) return response.writeHead(404).end();
+    response.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream", "cache-control": "max-age=600" });
+    response.end(readFileSync(file));
+  });
+  await new Promise((resolve) => host.listen(0, "127.0.0.1", resolve));
+  const browser = await launch();
+  try {
+    const page = await open(screens.phone, browser, `http://127.0.0.1:${host.address().port}/`);
+    await page.until("navigator.serviceWorker.controller !== null", 900);
+    const append = (name, text) => writeFileSync(join(copy, name), readFileSync(join(copy, name), "utf8") + text);
+    append("index.html", "<!-- next version -->");
+    writeFileSync(join(copy, "sw.js"), readFileSync(join(copy, "sw.js"), "utf8").replace(/suelovivo-[0-9a-f]+/, "suelovivo-next"));
+    await page.run("void navigator.serviceWorker.getRegistration().then((r) => r.update())");
+    await page.run(`void (window.saved = null, (async () => {
+      for (;;) {
+        const keys = await caches.keys();
+        if (keys.length === 1 && keys[0] === "suelovivo-next") break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      const hit = await (await caches.open("suelovivo-next")).match("./");
+      window.saved = await hit.text();
+    })())`);
+    await page.until("window.saved !== null", 300);
+    assert.ok(await page.run('window.saved.includes("next version")'), "the page saved is the one of the version before");
+    await page.close();
+  } finally {
+    host.closeAllConnections();
+    host.close();
+    await browser.stop();
+    rmSync(copy, { recursive: true, force: true });
   }
 });
 
