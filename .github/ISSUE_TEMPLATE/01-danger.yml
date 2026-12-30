@@ -1,0 +1,31 @@
+name: "Peligro: algo de la página puede dañar a alguien / Wrong or dangerous advice"
+description: "Que un suelo parece quieto o seguro, una cifra sin su margen, o un aviso que falta o se entiende mal. That ground looks still or safe, a figure without its margin, or a warning that is missing or unclear."
+labels: ["safety"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Ante una emergencia no escribas un issue: llama al 131 (ambulancia), 132 (bomberos) o 133 (Carabineros).** Nadie lee esto al momento.
+
+        **In an emergency do not write an issue: call 131 (ambulance), 132 (fire brigade) or 133 (police).** Nobody reads this right away.
+
+        Esto es público: no escribas nombres, teléfonos, correos ni la dirección de una casa; basta la comuna.
+
+        This is public: do not write names, phone numbers, email addresses or a home's address; the comuna is enough.
+  - type: textarea
+    id: shown
+    attributes:
+      label: "¿Qué muestra hoy? / What does it show now?"
+      description: "Página, idioma y texto exacto o parte del mapa. Page, language and exact wording or part of the map."
+    validations:
+      required: true
+  - type: textarea
+    id: harm
+    attributes:
+      label: "¿Cómo podría dañar a alguien? / How could it harm someone?"
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: "Fuente oficial, si la conoces / Official source, if you know one"

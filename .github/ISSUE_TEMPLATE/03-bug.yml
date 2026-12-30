@@ -1,0 +1,30 @@
+name: "Una falla / Something is broken"
+description: "No carga, se ve mal o no hace lo que dice. It does not load, looks wrong or does not do what it says."
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Ante una emergencia no escribas un issue: llama al 131 (ambulancia), 132 (bomberos) o 133 (Carabineros).** Nadie lee esto al momento.
+
+        **In an emergency do not write an issue: call 131 (ambulance), 132 (fire brigade) or 133 (police).** Nobody reads this right away.
+
+        Esto es público: no escribas nombres, teléfonos, correos ni la dirección de una casa; basta la comuna.
+
+        This is public: do not write names, phone numbers, email addresses or a home's address; the comuna is enough.
+  - type: textarea
+    id: what
+    attributes:
+      label: "¿Qué pasó y qué esperabas? / What happened, and what did you expect?"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Pasos para repetirlo / Steps to reproduce"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: "Teléfono o computador, navegador o sistema / Device, browser or system"
