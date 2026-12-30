@@ -2,7 +2,9 @@ const CACHE = "suelovivo-__VERSION__";
 const FILES = __FILES__;
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // Asked of the server: right after a new version the browser still holds the old page.
+  const fresh = (url) => new Request(url, { cache: "no-cache" });
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map(fresh))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
