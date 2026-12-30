@@ -64,10 +64,10 @@ test("every state of the comparison between dates keeps its notices", () => {
 
 // SERNAGEOMIN lists new or widening cracks and leaning trees, posts or walls as
 // early signs of a landslide; SENAPRED's order in one is shelter first, then tell.
-test("signs beside a house also mean moving away first, and telling after", () => {
+test("signs on a slope, a road or a house also mean moving away first, and telling after", () => {
   const signs = {
-    es: [/grietas nuevas/, /se ensanchan/, /inclinarse árboles, postes o muros/],
-    en: [/new cracks/, /widen/, /trees, posts or walls start to lean/],
+    es: [/grietas nuevas/, /se ensanchan/, /una ladera, un camino o una casa/, /inclinarse árboles, postes o muros/],
+    en: [/new cracks/, /widen/, /a slope, a road or a house/, /trees, posts or walls start to lean/],
   };
   const order = { es: ["aléjate primero", "ponte a resguardo ya", "Después avisa", "132", "133", "municipalidad"], en: ["move away first", "get to safety now", "Then call", "132", "133", "town hall"] };
   for (const lang of ["es", "en"]) {
