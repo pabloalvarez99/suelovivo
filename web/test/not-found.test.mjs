@@ -11,6 +11,9 @@ test("the 404 page says it in both languages, leads home and to the emergency nu
     '<a href="tel:131">131 ambulancia</a>', '<a href="tel:132">132 Bomberos</a>', '<a href="tel:133">133 Carabineros</a>',
     '<a href="tel:131">131 ambulance</a>', '<a href="tel:132">132 fire brigade</a>', '<a href="tel:133">133 police (Carabineros)</a>',
   ]) assert.ok(page.includes(said), said);
+  // Someone in danger reads the numbers before any link, in either language.
+  const home = [...page.matchAll(/href="\/suelovivo\/"/g)].map((m) => m.index);
+  for (const [i, called] of ["En una emergencia llama:", "In an emergency call:"].entries()) assert.ok(page.indexOf(called) < home[i], called);
   // GitHub Pages serves this file at any depth, so the way home cannot be relative.
   assert.deepEqual([...page.matchAll(/href="(?!tel:)([^"]*)"/g)].map((m) => m[1]), ["/suelovivo/", "/suelovivo/"]);
   assert.doesNotMatch(page, /<script|<link|<img|\ssrc=|url\(|@import|https?:/);
