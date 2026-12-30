@@ -54,6 +54,6 @@ test("in English without JavaScript, what to do in an emergency comes before any
     assert.ok(english.includes(words), words);
     return english.indexOf(words);
   };
-  for (const site of ["In an emergency, or if a new crack appears", "https://senapred.cl"]) assert.ok(at(site) < at("With one year of data"), site);
-  assert.ok(at("In an emergency") < at("This is a simulation"));
+  for (const site of ["If the ground is sliding or sinking", "https://senapred.cl"]) assert.ok(at(site) < at("With one year of data"), site);
+  assert.ok(at("If the ground is sliding") < at("This is a simulation"));
 });

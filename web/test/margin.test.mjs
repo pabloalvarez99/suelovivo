@@ -57,6 +57,8 @@ test("a yearly rate that does not stand denies a trend, never a movement", () =>
   for (const text of said) {
     assert.match(text, /tendencia anual|yearly trend/);
     assert.match(text, /puede haberse movido durante el año|may have moved during the year/);
+    // The curve can hide a jump too: nobody is sent to it without being told.
+    if (/curva|curve/.test(text)) assert.match(text, /salto brusco puede no verse en ella|sudden jump may not show there/);
     assert.doesNotMatch(text, /no se distingue movimiento|[Nn]o movement/);
   }
 });
