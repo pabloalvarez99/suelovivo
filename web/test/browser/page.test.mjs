@@ -8,6 +8,7 @@ import { normalize } from "node:path/posix";
 import { after, before, test } from "node:test";
 import { gzipSync } from "node:zlib";
 
+import { TEXT } from "../../src/text.ts";
 import { cdp, launch } from "./launch.mjs";
 
 const web = join(import.meta.dirname, "../..");
@@ -538,3 +539,46 @@ for (const [screen, size] of Object.entries(screens)) {
     await page.close();
   });
 }
+
+// A link that answers "what do I do?" must not land below the order to get to safety. So every link
+// inside the site is followed: a destination that talks of cracks, collapses or emergencies begins with it.
+test("every link to warnings lands on the order to get to safety", async () => {
+  const wrong = [];
+  const followed = new Set();
+  for (const script of [true, false]) {
+    const page = await open({ ...screens.phone, script });
+    for (const from of ["", "how.html"]) {
+      // Without scripts the language is not chosen by the address.
+      for (const lang of script ? ["es", "en"] : ["es"]) {
+        const load = async (path) => {
+          await page.go("about:blank");
+          await page.until('location.href === "about:blank"');
+          await page.go(path);
+          await page.until(`location.href !== "about:blank" && document.readyState === "complete"${script ? ` && document.documentElement.lang.startsWith("${lang}")` : ""}`);
+        };
+        await load(`${from}?lang=${lang}`);
+        const links = await page.run(`[...document.querySelectorAll("a[href]")]
+          .filter((a) => a.origin === location.origin && a.checkVisibility())
+          .map((a) => a.getAttribute("href"))`);
+        for (const href of links) {
+          const to = new URL(href, new URL(`${from}?lang=${lang}`, url));
+          await load(to.pathname.slice(1) + to.search + to.hash);
+          const said = await page.run(`(() => {
+            const node = location.hash ? document.getElementById(location.hash.slice(1)) : document.querySelector("main");
+            return node ? { text: node.innerText.replace(/\\s+/g, " ").trim(), lang: node.closest("[lang]").lang.slice(0, 2) } : null;
+          })()`);
+          const where = `${script ? "" : "no script, "}${from || "map"} ${lang} -> ${href}`;
+          followed.add(where);
+          if (!said) wrong.push(`${where}: goes nowhere`);
+          else if (/grieta|derrumbe|emergencia|crack|collapse|emergency/i.test(said.text) && !said.text.startsWith(TEXT[said.lang].official)) {
+            wrong.push(`${where}: begins "${said.text.slice(0, 60)}"`);
+          }
+        }
+      }
+    }
+    await page.close();
+  }
+  console.log(`# links followed: ${[...followed].join("; ")}`);
+  assert.ok(followed.size >= 8, `only ${followed.size} links followed`);
+  assert.deepEqual(wrong, []);
+});
