@@ -14,6 +14,7 @@ crate-type = ["cdylib", "rlib"]
 
 # Only for the example that builds the demo scene, and its tests.
 [dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
 libm = "0.2"
 suelovivo-interferometry = { path = "../interferometry" }
 suelovivo-timeseries = { path = "../timeseries" }

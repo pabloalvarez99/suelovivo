@@ -17,3 +17,10 @@ unsafe_code = "deny"
 [profile.release]
 lto = true
 codegen-units = 1
+
+# The property tests solve tens of thousands of series.
+[profile.test.package.suelovivo-timeseries]
+opt-level = 3
+
+[profile.test.package.libm]
+opt-level = 3
