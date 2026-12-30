@@ -26,9 +26,13 @@ function find(asked) {
 const server = createServer((request, response) => {
   const { file, type } = find(request.url);
   if (!file) return response.writeHead(404).end();
-  response.writeHead(200, { "content-type": type });
-  response.end(readFileSync(file));
+  const answer = () => response.writeHead(200, { "content-type": type }).end(readFileSync(file));
+  const path = new URL(request.url, "http://x").pathname;
+  if (held.has(path)) held.get(path).then(answer);
+  else answer();
 });
+/** Files that a test keeps waiting, each until its promise resolves. */
+const held = new Map();
 
 /**
  * The same files over a thin line: every answer waits `latency` ms, and all of
@@ -374,9 +378,43 @@ test("the map is read with the arrow keys alone", async () => {
   };
   const before = await read();
   await press("ArrowRight", 39);
-  await page.until(`document.getElementById("reading").textContent !== ${JSON.stringify(before)}`);
-  assert.match(await read(), /mm|no se sabe/);
+  await page.until('/mm|no se sabe/.test(document.getElementById("reading").textContent)');
+  assert.notEqual(await read(), before);
   await page.close();
+});
+
+test("a reading is never shown beside the marker of another point", async () => {
+  // Two tiles of the series wait from the start, in a browser with no offline copy of them.
+  const browser = await launch();
+  const arrive = {};
+  for (const tile of ["0_0", "2_2"]) held.set(`/data/series/series/${tile}.i16.gz`, new Promise((resolve) => (arrive[tile] = resolve)));
+  try {
+    const page = await open(screens.phone, browser);
+    await page.speak("es");
+    await page.run('document.getElementById("example-series").click()');
+    await page.until('document.getElementById("key").textContent.length > 0 && !document.getElementById("status").textContent');
+    const tap = (at) => page.run(`{
+      const map = document.getElementById("map"), box = map.getBoundingClientRect();
+      map.dispatchEvent(new MouseEvent("click", { clientX: box.left + box.width * ${at}, clientY: box.top + box.height * ${at} }));
+    }`);
+    const read = () => page.run('document.getElementById("reading").textContent');
+    await tap(0.5);
+    await tap(0.05);
+    await sleep(700);
+    assert.equal(await read(), "Leyendo este punto…");
+    assert.equal(await page.run('document.getElementById("history").hidden'), true, "the curve of the first point stays");
+    arrive["0_0"]();
+    await page.until('/mm|no se sabe/.test(document.getElementById("reading").textContent)');
+    // A point already read must not keep its text while the next one is on its way.
+    await tap(0.95);
+    assert.equal(await read(), "Leyendo este punto…");
+    arrive["2_2"]();
+    await page.until('/mm|no se sabe/.test(document.getElementById("reading").textContent)');
+  } finally {
+    for (const go of Object.values(arrive)) go();
+    held.clear();
+    await browser.stop();
+  }
 });
 
 test("the chosen language is remembered, on both pages", async () => {

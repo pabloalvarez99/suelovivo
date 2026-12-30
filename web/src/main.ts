@@ -68,7 +68,7 @@ function paint(): void {
   for (const m of ["rings", "mm"] as const) el(`mode-${m}`).setAttribute("aria-pressed", String(m === mode));
 
   el("status").textContent = failed ? t[failed] : manifest ? "" : t.loading;
-  el("reading").textContent = reading ? readingText(lang, manifest, reading) : t.tap;
+  el("reading").textContent = reading ? readingText(lang, manifest, reading) : point ? t.measuring : t.tap;
   const isSeries = manifest?.version === 2;
   el("margin-note").hidden = !reading || !(manifest?.layers.los || isSeries);
   el("margin-note").textContent = isSeries ? t.rateMarginNote : t.marginNote;
@@ -123,6 +123,9 @@ function select(x: number, y: number): void {
   marker.hidden = false;
   marker.style.left = `${((point.x + 0.5) / manifest.width) * 100}%`;
   marker.style.top = `${((point.y + 0.5) / manifest.height) * 100}%`;
+  // The text of the previous point must not stay beside this marker.
+  reading = undefined;
+  paint();
   post({ type: "read", ...point });
 }
 
@@ -155,6 +158,8 @@ worker.addEventListener("message", (event: MessageEvent<Response>) => {
     canvas.classList.add("born");
     keepOffline();
   } else if (message.type === "reading") {
+    // Another point was chosen while this one was being read.
+    if (message.x !== point?.x || message.y !== point.y) return;
     reading = message.reading;
     paint();
     // On a phone the answer can fall below the screen: bring it into view.

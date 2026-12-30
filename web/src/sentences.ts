@@ -51,9 +51,13 @@ function rateText(lang: Lang, manifest: Manifest, r: Reading): string {
   const t = TEXT[lang];
   if (r.ci95 <= 0) return t.noValue;
   if (!Number.isFinite(r.velocity) || !Number.isFinite(r.ci95)) {
-    const dated = (manifest.days ?? []).filter((_, i) => Number.isFinite(r.series?.[i]));
-    const short = dated.length > 0 && dated[dated.length - 1]! - dated[0]! < MIN_RATE_DAYS;
-    return short ? t.noRateShort : t.noRate;
+    const days = manifest.days ?? [];
+    const dated = days.filter((_, i) => Number.isFinite(r.series?.[i]));
+    if (!dated.length) return t.noRate;
+    const last = days[days.length - 1]!;
+    // The Rust crate gives no rate to a point unmeasured on the last date, however long its history.
+    if (dated[dated.length - 1] !== last && last - days[0]! >= MIN_RATE_DAYS) return t.noRateLast;
+    return dated[dated.length - 1]! - dated[0]! < MIN_RATE_DAYS ? t.noRateShort : t.noRate;
   }
   const got = weigh(lang, r.velocity, r.ci95);
   if (!got.said) return t.stillRate(got.margin);

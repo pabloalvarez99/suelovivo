@@ -61,3 +61,21 @@ test("every state of the comparison between dates keeps its notices", () => {
   }
   check(states);
 });
+
+// SERNAGEOMIN lists new or widening cracks and leaning trees, posts or walls as
+// early signs of a landslide; SENAPRED's order in one is shelter first, then tell.
+test("signs beside a house also mean moving away first, and telling after", () => {
+  const signs = {
+    es: [/grietas nuevas/, /se ensanchan/, /inclinarse árboles, postes o muros/],
+    en: [/new cracks/, /widen/, /trees, posts or walls start to lean/],
+  };
+  const order = { es: ["aléjate primero", "ponte a resguardo ya", "Después avisa", "132", "133", "municipalidad"], en: ["move away first", "get to safety now", "Then call", "132", "133", "town hall"] };
+  for (const lang of ["es", "en"]) {
+    const text = TEXT[lang].official;
+    const act = text.indexOf(order[lang][0]);
+    assert.ok(act > 0, `${lang}: ${text}`);
+    for (const sign of signs[lang]) assert.ok(text.search(sign) >= 0 && text.search(sign) < act, `${lang}: ${sign}`);
+    const at = order[lang].map((words) => text.indexOf(words));
+    assert.deepEqual(at, at.filter((i) => i >= 0).sort((a, b) => a - b), `${lang}: ${text}`);
+  }
+});

@@ -65,13 +65,17 @@ test("two dates: the movement said is never below the margin said", () => {
   check(1, (sigma) => Math.ceil(2 * sigma), (los, sigma) => ({ los, sigma }));
 });
 
-test("a series without a rate says months are missing only under a year of history", () => {
+test("a series without a rate says why: too short, last date unmeasured, or not known", () => {
   for (const lang of ["es", "en"]) {
     const say = (days, series) =>
       sentences(lang, { version: 2, days, layers: {} })({ height: 1, coherence: 0.9, velocity: NaN, ci95: NaN, series });
     assert.equal(say([0, 180, 348], [0, 1, 2]), TEXT[lang].noRateShort);
     assert.equal(say([0, 180, 360], [0, 1, 2]), TEXT[lang].noRate);
-    assert.equal(say([0, 180, 360], [0, 1, NaN]), TEXT[lang].noRateShort);
+    // A whole year whose last date gave no signal: no months are missing.
+    assert.equal(say([0, 180, 360], [0, 1, NaN]), TEXT[lang].noRateLast);
+    assert.equal(say([0, 360, 720], [0, 1, NaN]), TEXT[lang].noRateLast);
+    assert.equal(say([0, 180, 348], [0, 1, NaN]), TEXT[lang].noRateShort);
+    assert.equal(say([0, 180, 360], [NaN, 0, 1]), TEXT[lang].noRateShort);
     assert.equal(say([0, 180, 360], [NaN, NaN, NaN]), TEXT[lang].noRate);
   }
 });
