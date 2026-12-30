@@ -79,6 +79,7 @@ dt { font-weight: 600; font-size: 0.95rem; }
 dd { margin: 0 0 0.5rem; }
 .official { border-top: 1px solid var(--rule); padding-top: 0.75rem; }
 .order { border-bottom: 1px solid var(--rule); padding-bottom: 0.5rem; }
+#official-text { font-weight: 700; }
 a { color: var(--link); }
 summary { cursor: pointer; min-height: 2.75rem; padding-top: 0.6rem; }
 [hidden] { display: none !important; }

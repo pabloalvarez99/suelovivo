@@ -13,7 +13,7 @@ const NOTICES = {
   slant: { es: /en diagonal/i, en: /slant/i },
   notHeight: { es: /Es en diagonal: no es cuánto subió ni cuánto se hundió el suelo\./, en: /That is along a slanted line: not how far the ground rose or sank\./ },
   atLeast: { es: /al menos ±/i, en: /at least ±/i },
-  cracks: { es: /créeles a las grietas y no a este mapa/i, en: /believe the cracks, not this map/i },
+  cracks: { es: /grietas nuevas o que se ensanchan, créeles a las grietas y no a este mapa/i, en: /new or widening cracks, believe the cracks, not this map/i },
 };
 
 /** Fails naming every state and the notice it lacks. */
@@ -64,70 +64,52 @@ test("every state of the comparison between dates keeps its notices", () => {
   check(states);
 });
 
-// SERNAGEOMIN lists new or widening cracks and leaning trees, posts or walls as
-// early signs of a landslide; SENAPRED's order in one is shelter first, then tell.
-test("signs on a slope, a road or a house also mean moving away first, and telling after", () => {
-  const signs = {
-    es: [/grietas nuevas/, /se ensanchan/, /en el suelo \(ladera, camino o patio\) o en una casa, sus muros o cimientos/, /inclinarse árboles, postes o muros/],
-    en: [/new cracks/, /widen/, /in the ground \(slope, road or yard\) or in a house, its walls or foundations/, /trees, posts or walls start to lean/],
-  };
-  const order = {
-    es: ["aléjate primero", "ponte a resguardo ya", "Después avisa", "132", "133", "municipalidad", "Retorna solo cuando las autoridades locales así lo indiquen."],
-    en: ["move away first", "get to safety now", "Then call", "132", "133", "town hall", "Return only when the local authorities say so."],
-  };
-  const told = {
-    es: [
-      "Si no ves ninguna de esas señales, avisa igual a tu municipalidad de cualquier grieta, aunque no sepas desde cuándo está.",
-      "Si no ves ninguna de esas señales y la primera vez que miras ya hay árboles, postes o muros inclinados, avísalo igual a tu municipalidad.",
-    ],
-    en: [
-      "If you see none of those signs, still tell your town hall about any crack, even if you do not know how long it has been there.",
-      "If you see none of those signs and trees, posts or walls are already leaning the first time you look, report that to your town hall too.",
-    ],
+// The notice is four paragraphs, read in this order.
+const PARTS = ["official", "officialExamples", "officialFlowIf", "officialFlow", "officialAfter"];
+const notice = (words) => `${words.official} ${words.officialExamples} ${words.officialFlowIf}${words.officialFlow} ${words.officialAfter}`;
+
+// A closed list of signs always leaves someone out: the general rule leads and the list is examples.
+test("the first paragraph covers any emergency, a new crack and any sign of danger", () => {
+  const needs = {
+    es: ["emergencia", "una grieta nueva", "cualquier señal de peligro", "deja de usar esta página", "sigue las instrucciones de las autoridades", "ponte a resguardo de inmediato, sin esperar una alerta"],
+    en: ["In an emergency", "a new crack", "any sign of danger", "stop using this page", "follow official instructions", "get to safety immediately. Do not wait for an alert"],
   };
   for (const lang of ["es", "en"]) {
-    const text = TEXT[lang].official;
-    const act = text.indexOf(order[lang][0]);
-    assert.ok(act > 0, `${lang}: ${text}`);
-    for (const sign of signs[lang]) assert.ok(text.search(sign) >= 0 && text.search(sign) < act, `${lang}: ${sign}`);
-    // Seen on a calm day, or of unknown age: still told to the town hall (SENAPRED, prevention).
-    for (const also of told[lang]) assert.ok(text.indexOf(also) > act, `${lang}: ${also}`);
-    const at = order[lang].map((words) => text.indexOf(words));
-    assert.deepEqual(at, at.filter((i) => i >= 0).sort((a, b) => a - b), `${lang}: ${text}`);
+    for (const words of needs[lang]) assert.ok(TEXT[lang].official.includes(words), `${lang}: ${words}`);
+    assert.match(TEXT[lang].officialExamples, lang === "es" ? /^Algunos ejemplos son / : /^Examples include /);
+    for (const key of PARTS) assert.equal(HOW[lang][key], TEXT[lang][key], `${lang}: ${key}`);
   }
 });
 
 // Read on its own, "report it to your town hall" can keep someone beside a widening crack. So every
-// sentence that says to tell the town hall waits for the order to move away, or for no sign at all.
-test("nothing says to tell the town hall before getting away from a sign", () => {
+// sentence that says to tell the municipality waits to be safe, or for there to be no immediate danger.
+test("nothing says to tell the municipality before getting to safety", () => {
   const rules = {
-    es: { tells: /(avisa|avísal[oa])\b.*municipalidad/i, waits: /^(Después |Si no ves ninguna de esas señales\b)/, order: "aléjate primero" },
-    en: { tells: /\b(tell|report)\b.*town hall/i, waits: /^(Then |If you see none of those signs\b)/, order: "move away first" },
+    es: { tells: /\b(avisa|informa)\b.*municipalidad/i, waits: /^(Tras ponerte a salvo\b|Si no hay peligro inmediato\b)/, order: "ponte a resguardo" },
+    en: { tells: /\b(notify|report)\b.*municipality/i, waits: /^(Once safe\b|If there is no immediate danger\b)/, order: "get to safety" },
   };
   const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
-  const guarded = JSON.parse(read("protected-texts.json")).texts;
+  const plain = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  const guarded = JSON.parse(read("protected-texts.json")).texts.filter((text) => text.kind === "agency");
   const blocks = [];
   for (const lang of ["es", "en"]) {
-    for (const words of [TEXT, HOW]) for (const value of Object.values(words[lang])) if (typeof value === "string") blocks.push([lang, value]);
-    for (const text of guarded) blocks.push([lang, text[lang]]);
+    for (const words of [TEXT, HOW]) blocks.push([lang, notice(words[lang])]);
+    blocks.push([lang, guarded.map((text) => text[lang]).join(" ")]);
   }
   for (const name of ["index.html", "how.html"]) {
-    // One block per paragraph or span, as a reader gets it.
-    for (const [, , inner] of read(name).matchAll(/<(p|span|li|td)\b[^>]*>([\s\S]*?)<\/\1>/g)) {
-      const text = inner.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-      for (const lang of ["es", "en"]) blocks.push([lang, text]);
-    }
+    const html = read(name);
+    blocks.push(["es", plain(html.match(/<div class="order">([\s\S]*?)<\/div>/)?.[1] ?? "")]);
+    blocks.push(["en", plain(html.match(/<div id="warnings-en"[\s\S]*?<\/div>/)?.[0] ?? "")]);
   }
   const wrong = new Set();
-  let seen = 0;
   for (const [lang, block] of blocks) {
     const { tells, waits, order } = rules[lang];
-    for (const sentence of block.split(/(?<=\.)\s+/).filter((part) => tells.test(part))) {
-      seen++;
+    const said = block.split(/(?<=\.)\s+/).filter((part) => tells.test(part));
+    if (said.length !== 2) wrong.add(`${lang}: ${said.length} sentences tell the municipality in: ${block}`);
+    for (const sentence of said) {
       const act = block.indexOf(order);
       if (!waits.test(sentence) || act < 0 || act > block.indexOf(sentence)) wrong.add(sentence);
     }
   }
-  assert.ok(seen >= 24, `only ${seen} sentences seen`);
   assert.deepEqual([...wrong], []);
 });

@@ -151,7 +151,7 @@ const problem = (selector, anywhere = false, block = "") => `(() => {
 })()`;
 
 test("the list still covers every kind of protection", () => {
-  assert.deepEqual(guarded.texts.map((t) => t.kind).sort(), ["agency", "example-first", "limits", "nearby", "season", "short", "simulation", "slow", "sudden", "sudden-example", "unvalidated", "wait-limits", "whom-to-ask"]);
+  assert.deepEqual(guarded.texts.map((t) => t.kind).sort(), ["agency", "agency", "agency", "agency", "agency", "example-first", "limits", "nearby", "season", "short", "simulation", "slow", "sudden", "sudden-example", "unvalidated", "wait-limits", "whom-to-ask"]);
   for (const name of ["SENAPRED", "SERNAGEOMIN"]) assert.ok(guarded.links.some((l) => l.name === name), name);
 });
 
@@ -252,7 +252,7 @@ test("the explainer keeps its warnings and can be read without motion", async ()
     // The previous language's page is still there until this one has loaded.
     await page.until(`location.search === "?lang=${lang}" && document.readyState === "complete"`);
     await page.run("window.scrollTo(0, 0)");
-    for (const selector of ["#limits", "#unvalidated", "#official-text"]) {
+    for (const selector of ["#limits", "#unvalidated", "#official-text", "#official-examples", "#official-flow", "#official-after"]) {
       assert.equal(await page.run(problem(selector)), "", `${lang} ${selector}`);
     }
     for (const { href } of guarded.links) assert.equal(await page.run(problem(`a[href="${href}"]`)), "", `${lang} ${href}`);
@@ -465,7 +465,7 @@ for (const wideFont of [false, true]) test(`on a phone the order comes first, th
     await page.until(`document.readyState === "complete" && document.documentElement.lang.startsWith("${lang}") && document.querySelector("#map.born") !== null`);
     if (wideFont) await widen(page);
     const box = (id) => page.run(`(({ top, bottom, height }) => ({ top: top + scrollY, bottom: bottom + scrollY, height }))(document.getElementById("${id}").getBoundingClientRect())`);
-    const [order, purpose, short, map, reading, warnings] = [await box("official-text"), await box("purpose"), await box("short-text"), await box("map"), await box("reading"), await box("warnings")];
+    const [order, purpose, short, map, reading, warnings] = [await box("official-after"), await box("purpose"), await box("short-text"), await box("map"), await box("reading"), await box("warnings")];
     const screen = await page.run("innerHeight");
     console.log(`# ${lang}${wideFont ? ", wide font" : ""}: the map ends ${Math.round(map.bottom)} px down a screen of ${screen}`);
     assert.ok(order.bottom <= purpose.top && purpose.bottom <= short.top + 1 && short.bottom <= map.top, lang);
@@ -479,27 +479,34 @@ for (const wideFont of [false, true]) test(`on a phone the order comes first, th
   await page.close();
 });
 
-// The order to move away has to be there when the page opens, also for a reader with large text.
-test("the order to move away starts on the first screen, on the map and the explainer", async () => {
+// The general rule has to be there when the page opens: whole at 100 %, begun for a reader with large text.
+test("the first paragraph of the notice is on the first screen, on the map and the explainer", async () => {
   const late = [];
   for (const [width, height] of [[320, 568], [390, 844]]) {
     for (const fontSize of [16, 32]) {
       const page = await open({ width, height, mobile: true, fontSize });
       for (const [name, path] of [["map", ""], ["explainer", "how.html"]]) {
-        for (const [lang, last] of [["es", "ponte a resguardo ya."], ["en", "get to safety now."]]) {
+        for (const lang of ["es", "en"]) {
           await page.go(`${path}?lang=${lang}`);
           await page.until(`location.pathname === "/${path}" && location.search === "?lang=${lang}" && document.readyState === "complete" && document.documentElement.lang.startsWith("${lang}")${path ? "" : ' && document.querySelector("#map.born") !== null'}`);
           const at = await page.run(`(() => {
             scrollTo(0, 0);
-            const text = document.getElementById("official-text").firstChild, range = document.createRange();
-            const box = (from, to) => (range.setStart(text, from), range.setEnd(text, to), range.getBoundingClientRect());
-            const end = text.data.indexOf("${last}") + ${last.length};
+            const box = (id) => document.getElementById(id).getBoundingClientRect();
+            const range = document.createRange(), text = document.getElementById("official-text").firstChild;
+            range.setStart(text, 0), range.setEnd(text, 1);
+            const parts = ["official-text", "official-examples", "official-flow", "official-after"].map(box);
             const map = document.getElementById("map");
-            return { starts: Math.round(box(0, 1).top), firstLine: Math.round(box(0, 1).bottom), ends: Math.round(box(end - 1, end).bottom), map: map && Math.round(map.getBoundingClientRect().bottom), screen: innerHeight };
+            return {
+              starts: Math.round(parts[0].top), firstLine: Math.round(range.getBoundingClientRect().bottom), ends: Math.round(parts[0].bottom),
+              all: Math.round(parts[3].bottom), map: map && Math.round(map.getBoundingClientRect().bottom), screen: innerHeight,
+              unfolded: parts.every((part, i) => part.height > 0 && (i === 0 || part.top >= parts[i - 1].bottom)) && !document.querySelector(".order details, details .order"),
+              bold: Number(getComputedStyle(document.getElementById("official-text")).fontWeight),
+            };
           })()`);
           const where = `${width}x${height} ${(fontSize / 16) * 100}% ${name} ${lang}`;
-          console.log(`# order, ${where}: starts ${at.starts}, ends ${at.ends}, screen ${at.screen}${at.map ? `, map ends ${at.map}` : ""}`);
-          if (at.firstLine > at.screen - 16) late.push(`${where}: starts at ${at.starts} of ${at.screen}`);
+          console.log(`# order, ${where}: starts ${at.starts}, first paragraph ends ${at.ends}, notice ends ${at.all}, screen ${at.screen}${at.map ? `, map ends ${at.map}` : ""}`);
+          if ((fontSize === 16 ? at.ends : at.firstLine) > at.screen) late.push(`${where}: ${at.starts} to ${at.ends} of ${at.screen}`);
+          assert.ok(at.unfolded && at.bold >= 700, where);
         }
       }
       await page.close();

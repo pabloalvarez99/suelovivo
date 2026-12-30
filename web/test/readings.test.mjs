@@ -6,8 +6,8 @@ import { compare, readingText } from "../src/sentences.ts";
 import { TEXT } from "../src/text.ts";
 
 const CRACKS = {
-  es: "Si ves grietas nuevas, créeles a las grietas y no a este mapa.",
-  en: "If you see new cracks, believe the cracks, not this map.",
+  es: "Si ves grietas nuevas o que se ensanchan, créeles a las grietas y no a este mapa.",
+  en: "If you see new or widening cracks, believe the cracks, not this map.",
 };
 
 const pair = { version: 1, layers: { los: {} }, wavelength_m: 0.0555 };

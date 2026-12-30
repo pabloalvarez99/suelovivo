@@ -44,8 +44,8 @@ const en: typeof es = {
 };
 
 const shared = (lang: Lang) => {
-  const { limits, unvalidated, official, other } = TEXT[lang];
-  return { limits, unvalidated, official, other };
+  const { limits, unvalidated, official, officialExamples, officialFlowIf, officialFlow, officialAfter, other } = TEXT[lang];
+  return { limits, unvalidated, official, officialExamples, officialFlowIf, officialFlow, officialAfter, other };
 };
 
 export const HOW = { es: { ...es, ...shared("es") }, en: { ...en, ...shared("en") } };
