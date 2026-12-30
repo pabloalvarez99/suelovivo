@@ -554,7 +554,7 @@ test("every link to warnings lands on the order to get to safety", async () => {
           await page.go("about:blank");
           await page.until('location.href === "about:blank"');
           await page.go(path);
-          await page.until(`location.href !== "about:blank" && document.readyState === "complete"${script ? ` && document.documentElement.lang.startsWith("${lang}")` : ""}`);
+          await page.until(`location.href !== "about:blank" && document.readyState === "complete"${script && path.includes("lang=") ? ` && document.documentElement.lang.startsWith("${lang}")` : ""}`);
         };
         await load(`${from}?lang=${lang}`);
         const links = await page.run(`[...document.querySelectorAll("a[href]")]
