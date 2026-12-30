@@ -5,7 +5,12 @@ How much the ground under your city is moving, measured from orbit.
 Early development. The viewer works; it currently shows a **simulation**, not a
 measurement of any real place: a synthetic radar pair over invented ground,
 processed by the same chain a real Sentinel-1 pair would take. The viewer shows
-no downloaded image yet.
+no downloaded image yet. [En español](#en-español).
+
+It does not predict collapses or warn of a sudden collapse, and does not say
+whether your home is safe: seeing no movement here does not mean you are safe.
+In an emergency, or if a new crack appears, do not rely on this page: follow the
+authorities.
 
 ## What the viewer shows
 
@@ -64,6 +69,20 @@ Areas much above 1024 cells a side will need tiles.
 - `web`: the page. It uses no runtime dependencies.
 
 Data sources and their terms: [DATA.md](DATA.md).
+
+## How to help
+
+[Open an issue](https://github.com/pabloalvarez99/suelovivo/issues/new/choose): the first form is for anything that could harm someone. In an emergency do not write an issue: call 131, 132 or 133. If you write code: [contributing guide](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md).
+
+## En español
+
+**Cuánto se mueve el suelo bajo tu ciudad, medido desde órbita.** En desarrollo
+temprano: el visor muestra hoy una **simulación**, no la medición de un lugar
+real. No predice derrumbes ni avisa un derrumbe repentino, y no dice si tu casa
+es segura: que aquí no se vea movimiento no significa estar a salvo. Ante una
+emergencia o una grieta nueva, no uses esta página: sigue a la autoridad.
+
+[Abre un issue](https://github.com/pabloalvarez99/suelovivo/issues/new/choose): el primero del formulario es para lo que puede dañar a alguien. Ante una emergencia no escribas un issue: llama al 131, 132 o 133. Si programas: [guía para aportar](CONTRIBUTING.md) y [código de conducta](CODE_OF_CONDUCT.md).
 
 ## License
 

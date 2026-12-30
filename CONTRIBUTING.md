@@ -1,7 +1,11 @@
 # Contributing
 
 Issues and pull requests are welcome. `./ci.sh` is every check there is, and
-GitHub Actions runs the same file.
+GitHub Actions runs the same file. It needs
+[rustup](https://rustup.rs) (the version and the WebAssembly target come from
+`rust-toolchain.toml`), Python 3, Node 22.18 or newer and Chromium or Google
+Chrome (`CHROME=/path` if it is not found). See the [README](README.md) for
+running the page.
 
 ## How-tos
 
