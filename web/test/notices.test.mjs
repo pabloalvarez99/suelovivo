@@ -66,8 +66,8 @@ test("every state of the comparison between dates keeps its notices", () => {
 // early signs of a landslide; SENAPRED's order in one is shelter first, then tell.
 test("signs on a slope, a road or a house also mean moving away first, and telling after", () => {
   const signs = {
-    es: [/grietas nuevas/, /se ensanchan/, /en el suelo o en una casa, sus muros o cimientos/, /inclinarse árboles, postes o muros/],
-    en: [/new cracks/, /widen/, /in the ground or in a house, its walls or foundations/, /trees, posts or walls start to lean/],
+    es: [/grietas nuevas/, /se ensanchan/, /en el suelo \(ladera, camino o patio\) o en una casa, sus muros o cimientos/, /inclinarse árboles, postes o muros/],
+    en: [/new cracks/, /widen/, /in the ground \(slope, road or yard\) or in a house, its walls or foundations/, /trees, posts or walls start to lean/],
   };
   const order = { es: ["aléjate primero", "ponte a resguardo ya", "Después avisa", "132", "133", "municipalidad"], en: ["move away first", "get to safety now", "Then call", "132", "133", "town hall"] };
   const told = {
