@@ -2,4 +2,4 @@ blank_issues_enabled: false
 contact_links:
   - name: "Reporte privado de seguridad / Private security report"
     url: https://github.com/pabloalvarez99/suelovivo/security/advisories/new
-    about: "Para seguridad. Llega en privado a quienes mantienen el proyecto y a quienes ellos agreguen al reporte. No es para emergencias. For security. It reaches the maintainers privately, and anyone they add to the report. Not for emergencies."
+    about: "Ante peligro o dudas: ponte a resguardo ya. In danger or unsure: get to safety now. Emergencia: llama al 131, 132 o 133. Emergency: call 131, 132 or 133. Para seguridad. Llega en privado a quienes mantienen el proyecto y a quienes ellos agreguen al reporte. No es para emergencias. For security. It reaches the maintainers privately, and anyone they add to the report. Not for emergencies."
