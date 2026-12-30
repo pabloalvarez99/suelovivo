@@ -457,20 +457,18 @@ test("works with the browser's storage blocked", async () => {
   }
 });
 
-// The reader's font decides how many lines the text above the map takes, so the wide one must fit too.
-for (const wideFont of [false, true]) test(`on a phone the purpose, the short warning and the whole map need no scrolling, and the rest is one tap away${wideFont ? ", with a wide font" : ""}`, async () => {
+// The order to move away comes first, even though it takes the map off the first screen.
+for (const wideFont of [false, true]) test(`on a phone the order comes first, then the purpose, the short warning and the map, and the rest is one tap away${wideFont ? ", with a wide font" : ""}`, async () => {
   const page = await open(screens.phone);
   for (const lang of ["es", "en"]) {
     await page.go(`?lang=${lang}`);
     await page.until(`document.readyState === "complete" && document.documentElement.lang.startsWith("${lang}") && document.querySelector("#map.born") !== null`);
     if (wideFont) await widen(page);
     const box = (id) => page.run(`(({ top, bottom, height }) => ({ top: top + scrollY, bottom: bottom + scrollY, height }))(document.getElementById("${id}").getBoundingClientRect())`);
-    const [purpose, short, map, reading, warnings] = [await box("purpose"), await box("short-text"), await box("map"), await box("reading"), await box("warnings")];
+    const [order, purpose, short, map, reading, warnings] = [await box("official-text"), await box("purpose"), await box("short-text"), await box("map"), await box("reading"), await box("warnings")];
     const screen = await page.run("innerHeight");
     console.log(`# ${lang}${wideFont ? ", wide font" : ""}: the map ends ${Math.round(map.bottom)} px down a screen of ${screen}`);
-    // Room to spare: another machine's fonts and line heights differ by a few pixels.
-    assert.ok(map.bottom <= screen - 16, `${lang}: the map ends ${map.bottom} px down a screen of ${screen}`);
-    assert.ok(purpose.bottom <= short.top + 1 && short.bottom <= map.top, lang);
+    assert.ok(order.bottom <= purpose.top && purpose.bottom <= short.top + 1 && short.bottom <= map.top, lang);
     assert.ok(warnings.top >= reading.bottom && warnings.top - reading.bottom < 40, `${lang}: the warnings start ${warnings.top - reading.bottom} px after the reading`);
     // A wide font may need a third line for the short warning; every word stays at its size.
     assert.ok(wideFont || await page.run('(() => { const s = document.getElementById("short-text"); return s.getClientRects().length <= 2; })()'), `${lang}: the short warning takes more than two lines`);
