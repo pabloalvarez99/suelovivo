@@ -5,7 +5,7 @@
   "rust:suelovivo-interferometry": 16,
   "rust:suelovivo-sar": 17,
   "rust:suelovivo-synth": 16,
-  "rust:suelovivo-timeseries": 46,
+  "rust:suelovivo-timeseries": 47,
   "rust:suelovivo-types": 3,
   "rust:suelovivo-unwrap": 10,
   "rust:terreno-cog": 6,
@@ -17,7 +17,7 @@
   "determinism/native, 1 core": 1,
   "determinism/native, 3 cores": 1,
   "determinism/wasm32": 1,
-  "web": 60,
+  "web": 66,
   "web-browser": 26,
   "scripts-tests": 22
 }
