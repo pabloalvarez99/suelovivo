@@ -17,7 +17,7 @@
   "determinism/native, 1 core": 1,
   "determinism/native, 3 cores": 1,
   "determinism/wasm32": 1,
-  "web": 74,
+  "web": 77,
   "web-browser": 26,
   "scripts-tests": 22
 }
