@@ -54,17 +54,18 @@ function pointText(lang: Lang, manifest: Manifest | undefined, r: Reading): stri
 function rateText(lang: Lang, manifest: Manifest, r: Reading): string {
   const t = TEXT[lang];
   if (r.ci95 <= 0) return t.noValue;
-  if (!Number.isFinite(r.velocity) || !Number.isFinite(r.ci95)) {
-    const days = manifest.days ?? [];
-    const dated = days.filter((_, i) => Number.isFinite(r.series?.[i]));
-    if (!dated.length) return t.noRate;
-    const last = days[days.length - 1]!;
-    // The Rust crate gives no rate to a point unmeasured on the last date, however long its history.
-    const lost = dated[dated.length - 1] !== last;
-    if (lost && last - days[0]! >= MIN_RATE_DAYS) return t.noRateLast;
-    const why = dated[dated.length - 1]! - dated[0]! < MIN_RATE_DAYS ? t.noRateShort : t.noRate;
-    return lost ? `${why} ${t.noLast}` : why;
-  }
+  // The history decides first: a finite rate it cannot hold is not a rate.
+  const days = manifest.days ?? [];
+  const dated = days.filter((_, i) => Number.isFinite(r.series?.[i]));
+  if (!dated.length) return t.noRate;
+  const last = days[days.length - 1]!;
+  const short = dated[dated.length - 1]! - dated[0]! < MIN_RATE_DAYS;
+  // No rate either for a point unmeasured on the last date, however long its history.
+  const lost = dated[dated.length - 1] !== last;
+  if (lost && last - days[0]! >= MIN_RATE_DAYS) return t.noRateLast;
+  if (lost) return `${t.noRateShort} ${t.noLast}`;
+  if (short) return t.noRateShort;
+  if (!Number.isFinite(r.velocity) || !Number.isFinite(r.ci95)) return t.noRate;
   const got = weigh(lang, r.velocity, r.ci95);
   if (!got.said) return t.stillRate(got.margin);
   return (r.velocity > 0 ? t.towardRate : t.awayRate)(got.mm, got.margin);

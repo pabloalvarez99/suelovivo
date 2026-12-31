@@ -5,6 +5,8 @@ interface Exports {
   memory: WebAssembly.Memory;
   init(width: number, height: number, pixelM: number): number;
   layer_buffer(index: number): number;
+  dates_buffer(which: number, count: number): number;
+  dates_accepted(): number;
   render(mode: number): number;
   range_mm(): number;
   margin_mm(): number;
@@ -68,6 +70,14 @@ async function load(url: string): Promise<boolean> {
     return false;
   }
   if (!wasm.init(manifest.width, manifest.height, manifest.pixel_m)) throw new Error("bad scene size");
+  if (manifest.days && manifest.sigma_date) {
+    for (const [which, values] of [manifest.days, manifest.sigma_date].entries()) {
+      const pointer = wasm.dates_buffer(which, values.length);
+      if (!pointer) throw new Error("too many dates");
+      new Float64Array(wasm.memory.buffer, pointer, values.length).set(values);
+    }
+    if (!wasm.dates_accepted()) throw new Error("dates refused");
+  }
   await Promise.all(
     LAYERS.map(async (name, index) => {
       const layer = manifest.layers[name];

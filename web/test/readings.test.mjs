@@ -32,9 +32,9 @@ const READINGS = [
   ["noRateLast", series, noRate([0, 1, NaN])],
   ["noRateShort", short, noRate([0, 1, 2])],
   ["noRateShort", short, noRate([0, 1, NaN])],
-  ["towardRate", series, point({ velocity: 12, ci95: 2 })],
-  ["awayRate", series, point({ velocity: -12, ci95: 2 })],
-  ["stillRate", series, point({ velocity: 1, ci95: 6 })],
+  ["towardRate", series, point({ velocity: 12, ci95: 2, series: [0, 1, 2] })],
+  ["awayRate", series, point({ velocity: -12, ci95: 2, series: [0, 1, 2] })],
+  ["stillRate", series, point({ velocity: 1, ci95: 6, series: [0, 1, 2] })],
 ];
 
 /** The words of a sentence before its first figure. */

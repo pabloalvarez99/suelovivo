@@ -8,7 +8,9 @@ with generated inputs; a counterexample is a defect until shown otherwise.
 
 1. **No rate without its margin.** Rate, standard error and margin are all
    present or all absent; the margin is never below 1.95 standard errors; fewer
-   than five dates, or less than the shortest span, give neither.
+   than five dates, or less than the shortest span, give neither. A scene whose
+   own dates cannot hold its rates is not written, and the page neither paints
+   nor says them.
 2. **More noise never narrows the margin.** The same history with its noise
    multiplied by k > 1 keeps a margin at least as wide, or has none. This holds
    too when the noise is large enough for observations to be rejected.

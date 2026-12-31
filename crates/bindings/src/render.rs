@@ -1,7 +1,7 @@
 //! Draws a scene: grey shaded relief with one diverging colour scale on top.
 //! Only basic arithmetic and square roots, so output is identical everywhere.
 
-use crate::scene::{Layer, decode};
+use crate::scene::{Layer, decode, spans_a_rate};
 
 /// Below this coherence the radar signal is noise, so no colour is drawn.
 pub const MIN_COHERENCE: f64 = 0.3;
@@ -23,6 +23,8 @@ pub struct Grid {
     pub pixel_m: f64,
     /// Encoded layers, indexed like [`Layer::ALL`]; empty means absent.
     pub layers: [Vec<u8>; 9],
+    /// Days of a series, empty for a pair. They decide whether it has rates.
+    pub days: Vec<f64>,
 }
 
 const AWAY: [f64; 3] = [33.0, 102.0, 172.0];
@@ -108,12 +110,28 @@ impl Grid {
         }
     }
 
-    /// The value at a point and its 95 % margin. None without a margin above
-    /// zero: a figure that nothing bounds is missing data, not still ground.
-    fn measured(&self, x: usize, y: usize) -> Option<(f64, f64)> {
+    /// The 95 % margin at a point. None if it is not above zero, or if it is of
+    /// a rate and the series is too short to have any.
+    fn margin(&self, x: usize, y: usize) -> Option<f64> {
         let (layer, factor) = self.margin_layer();
+        if layer == Layer::VelocityCi95 && !spans_a_rate(&self.days) {
+            return None;
+        }
         let margin = self.value(layer, x, y).filter(|&m| m > 0.0)?;
-        Some((self.value(self.measure(), x, y)?, factor * margin))
+        Some(factor * margin)
+    }
+
+    /// The value at a point and its 95 % margin. None without a margin: a
+    /// figure that nothing bounds is missing data, not still ground.
+    fn measured(&self, x: usize, y: usize) -> Option<(f64, f64)> {
+        Some((self.value(self.measure(), x, y)?, self.margin(x, y)?))
+    }
+
+    /// The movement [`Mode::Millimetres`] paints in colour at a point. None if
+    /// the signal is noise or the movement does not stand above its margin.
+    pub fn painted(&self, x: usize, y: usize) -> Option<f64> {
+        let (v, margin) = self.measured(x, y)?;
+        (self.trusted(x, y) && stands(v, margin)).then_some(v)
     }
 
     /// Largest absolute value coloured among coherent pixels.
@@ -121,10 +139,7 @@ impl Grid {
         let mut max = 0.0_f64;
         for y in 0..self.height {
             for x in 0..self.width {
-                if self.trusted(x, y)
-                    && let Some((v, margin)) = self.measured(x, y)
-                    && stands(v, margin)
-                {
+                if let Some(v) = self.painted(x, y) {
                     max = max.max(v.abs());
                 }
             }
@@ -137,7 +152,7 @@ impl Grid {
     /// if the scene carries margins and none is above zero; NaN if it carries
     /// no margin at all.
     pub fn margin_mm(&self) -> f64 {
-        let (layer, factor) = self.margin_layer();
+        let (layer, _) = self.margin_layer();
         if self.layers[layer as usize].is_empty() {
             return f64::NAN;
         }
@@ -145,9 +160,9 @@ impl Grid {
         for y in 0..self.height {
             for x in 0..self.width {
                 if self.trusted(x, y)
-                    && let Some(s) = self.value(layer, x, y)
+                    && let Some(margin) = self.margin(x, y)
                 {
-                    max = max.max(factor * s);
+                    max = max.max(margin);
                 }
             }
         }
@@ -158,7 +173,7 @@ impl Grid {
     /// or this point has one above zero.
     fn bounded(&self, x: usize, y: usize) -> bool {
         let (layer, _) = self.margin_layer();
-        self.layers[layer as usize].is_empty() || self.value(layer, x, y).is_some_and(|m| m > 0.0)
+        self.layers[layer as usize].is_empty() || self.margin(x, y).is_some()
     }
 
     fn trusted(&self, x: usize, y: usize) -> bool {
@@ -179,10 +194,7 @@ impl Grid {
                         .value(Layer::Phase, x, y)
                         .filter(|_| self.bounded(x, y))
                         .map(|p| cyclic(-p / std::f64::consts::PI)),
-                    Mode::Millimetres => self
-                        .measured(x, y)
-                        .filter(|&(v, margin)| stands(v, margin))
-                        .map(|(v, _)| diverging(v / range)),
+                    Mode::Millimetres => self.painted(x, y).map(|v| diverging(v / range)),
                     Mode::Relief => None,
                 };
                 let rgb = match colour {
@@ -278,7 +290,15 @@ mod tests {
         assert_eq!(g.margin_mm(), 2.0);
         g.layers[Layer::Velocity as usize] = encode(Layer::Velocity, &[-20.0, 0.0, 10.0]);
         g.layers[Layer::VelocityCi95 as usize] = encode(Layer::VelocityCi95, &[3.0, 6.0, 4.0]);
+        g.days = vec![0.0, 180.0, 360.0];
         assert_eq!(g.margin_mm(), 6.0);
+        assert_eq!(g.range_mm(), 20.0);
+        // Under a year the same layers hold no rate, nor any margin of one.
+        for days in [vec![], vec![360.0], vec![0.0, 12.0, 24.0]] {
+            g.days = days;
+            assert_eq!(g.margin_mm(), 0.0);
+            assert_eq!(g.range_mm(), 0.0);
+        }
     }
 
     #[test]
@@ -306,6 +326,7 @@ mod tests {
         let draw = |velocity: f32, ci95: f32| {
             let mut g = flat(0.9);
             (g.width, g.height) = (SIDE, SIDE);
+            g.days = vec![0.0, 180.0, 360.0];
             let n = SIDE * SIDE;
             g.layers[Layer::Velocity as usize] = encode(Layer::Velocity, &vec![velocity; n]);
             g.layers[Layer::VelocityCi95 as usize] = encode(Layer::VelocityCi95, &vec![ci95; n]);

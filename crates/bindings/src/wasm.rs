@@ -5,12 +5,14 @@
 use std::cell::RefCell;
 
 use crate::render::{Grid, Mode};
-use crate::scene::Layer;
+use crate::scene::{Layer, dated};
 
 #[derive(Default)]
 struct State {
     grid: Grid,
     pixels: Vec<u8>,
+    /// The margin of each date of a series.
+    sigma_date: Vec<f64>,
 }
 
 thread_local! {
@@ -47,6 +49,30 @@ pub extern "C" fn layer_buffer(index: u32) -> *mut u8 {
         *buffer = vec![0; len];
         buffer.as_mut_ptr()
     })
+}
+
+/// Most dates accepted: a pass every day for decades.
+const MAX_DATES: u32 = 1 << 14;
+
+/// Reserves room for the days of a series (0) or for the margin of each of its
+/// dates (1) and returns where to copy them, or null.
+#[unsafe(no_mangle)]
+pub extern "C" fn dates_buffer(which: u32, count: u32) -> *mut f64 {
+    STATE.with_borrow_mut(|s| {
+        let buffer = match which {
+            0 if count <= MAX_DATES => &mut s.grid.days,
+            1 if count <= MAX_DATES => &mut s.sigma_date,
+            _ => return std::ptr::null_mut(),
+        };
+        *buffer = vec![0.0; count as usize];
+        buffer.as_mut_ptr()
+    })
+}
+
+/// 1 if the dates copied may be shown as a series.
+#[unsafe(no_mangle)]
+pub extern "C" fn dates_accepted() -> u32 {
+    STATE.with_borrow(|s| u32::from(dated(&s.grid.days, &s.sigma_date)))
 }
 
 /// Draws mode 0 (rings), 1 (millimetres) or 2 (relief alone) and returns the RGBA pixels.

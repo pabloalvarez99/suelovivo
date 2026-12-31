@@ -166,6 +166,28 @@ pub fn decode(layer: Layer, bytes: &[u8], i: usize) -> Option<f64> {
 /// Side of the square tiles the time series is published in.
 pub const TILE: usize = 64;
 
+/// Days a history must span to have a rate: `MIN_RATE_DAYS` of
+/// `suelovivo-timeseries`, which a test holds equal to this one.
+pub const MIN_RATE_DAYS: f64 = 360.0;
+
+/// Whether the dates of a series may be shown: three or more, increasing, each
+/// with a margin. Only the first is exact, being zero by definition.
+/// `refusal` in web/src/gate.ts is held to this by its tests.
+pub fn dated(days: &[f64], sigma_date: &[f64]) -> bool {
+    days.len() >= 3
+        && sigma_date.len() == days.len()
+        && days.iter().chain(sigma_date).all(|v| v.is_finite())
+        && days.windows(2).all(|w| w[0] < w[1])
+        && sigma_date[0] >= 0.0
+        && sigma_date[1..].iter().all(|&s| s > 0.0)
+}
+
+/// Whether the days on which something was measured, in order, are enough for a
+/// rate.
+pub fn spans_a_rate(days: &[f64]) -> bool {
+    matches!(days, [first, .., last] if last - first >= MIN_RATE_DAYS)
+}
+
 /// The history of every pixel of a v2 scene.
 pub struct Stack {
     /// Days since the first acquisition.
@@ -252,14 +274,8 @@ impl Scene {
                 if matches!(self.source, Source::Observed { .. }) {
                     return Err("observed series are not supported yet");
                 }
-                let n = stack.days.len();
-                if n < 3
-                    || stack.sigma_date.len() != n
-                    || stack.displacement.len() != n
-                    || !stack.days.windows(2).all(|w| w[0] < w[1])
-                    || !stack.sigma_date.iter().all(|s| s.is_finite() && *s >= 0.0)
-                    // Only the first date is exact, being zero by definition.
-                    || !stack.sigma_date[1..].iter().all(|&s| s > 0.0)
+                if stack.displacement.len() != stack.days.len()
+                    || !dated(&stack.days, &stack.sigma_date)
                 {
                     return Err("series needs three or more increasing dates, each with a margin");
                 }
@@ -282,6 +298,25 @@ impl Scene {
             || dates.into_iter().any(|v| Some(v.len()) != cells)
         {
             return Err("layer size does not match the grid");
+        }
+        if let Some(stack) = &self.stack {
+            let rates = self.layers.iter().filter(|(l, _)| *l == Layer::Velocity);
+            for (k, _) in rates
+                .flat_map(|(_, v)| v.iter().enumerate())
+                .filter(|(_, v)| v.is_finite())
+            {
+                let seen = |date: &Vec<f32>| date[k].is_finite();
+                let days: Vec<f64> = stack
+                    .days
+                    .iter()
+                    .zip(&stack.displacement)
+                    .filter(|(_, date)| seen(date))
+                    .map(|(&day, _)| day)
+                    .collect();
+                if !spans_a_rate(&days) || !stack.displacement.last().is_some_and(seen) {
+                    return Err("a rate needs a year of history and its last date measured");
+                }
+            }
         }
         let numbers = [self.pixel_m, self.wavelength_m];
         if !numbers.iter().all(|v| v.is_finite() && *v > 0.0)
@@ -410,9 +445,8 @@ impl Scene {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_scene_that_would_mislead_is_refused() {
-        let mut s = Scene {
+    fn scene() -> Scene {
+        Scene {
             id: "test".into(),
             source: Source::Synthetic,
             title_es: "Prueba".into(),
@@ -426,7 +460,12 @@ mod tests {
             reference: Some((0, 0, 100.0)),
             stack: None,
             layers: Layer::ALL.map(|l| (l, vec![0.5; 4])).to_vec(),
-        };
+        }
+    }
+
+    #[test]
+    fn a_scene_that_would_mislead_is_refused() {
+        let mut s = scene();
         assert_eq!(s.check(), Ok(()));
         s.source = Source::Observed {
             dates: ["2015-08-24T10:00:00Z".into(), "2015-09-17T10:00:00Z".into()],
@@ -439,6 +478,41 @@ mod tests {
         assert_eq!(s.check(), Ok(()));
         s.layers.retain(|(l, _)| *l != Layer::Sigma);
         assert!(s.check().is_err(), "millimetres without a margin");
+    }
+
+    #[test]
+    fn a_rate_its_history_cannot_hold_is_refused() {
+        let series = |days: &[f64], measured: &[bool], rate: f32| {
+            let value = |&seen: &bool| vec![if seen { 1.0 } else { f32::NAN }; 4];
+            let mut s = scene();
+            for (_, v) in s.layers.iter_mut().filter(|(l, _)| *l == Layer::Velocity) {
+                *v = vec![f32::NAN, f32::NAN, f32::NAN, rate];
+            }
+            s.stack = Some(Stack {
+                days: days.to_vec(),
+                sigma_date: (0..days.len()).map(|d| d.min(1) as f64).collect(),
+                displacement: measured.iter().map(value).collect(),
+            });
+            s.check()
+        };
+        let year = [0.0, 180.0, 360.0];
+        assert_eq!(series(&year, &[true; 3], 20.0), Ok(()));
+        for (days, measured) in [
+            ([0.0, 12.0, 24.0], [true; 3]),
+            ([0.0, 180.0, 359.9], [true; 3]),
+            (year, [false, true, true]),
+            (year, [true, true, false]),
+            ([0.0, 360.0, 720.0], [true, true, false]),
+        ] {
+            assert!(series(&days, &measured, 20.0).is_err(), "{days:?}");
+            // Without a rate the same history may be shown.
+            assert_eq!(series(&days, &measured, f32::NAN), Ok(()));
+        }
+    }
+
+    #[test]
+    fn a_rate_needs_the_days_the_library_asks_for() {
+        assert_eq!(MIN_RATE_DAYS, suelovivo_timeseries::MIN_RATE_DAYS);
     }
 
     #[test]

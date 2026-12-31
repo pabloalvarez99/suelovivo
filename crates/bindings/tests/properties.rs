@@ -59,6 +59,7 @@ fn grid(map: &Map, layer: Layer) -> Grid {
         width: SIDE,
         height: SIDE,
         pixel_m: 60.0,
+        days: vec![0.0, 180.0, 360.0],
         ..Grid::default()
     };
     g.layers[layer as usize] = encode(layer, &map.value);
