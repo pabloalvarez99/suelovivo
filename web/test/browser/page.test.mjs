@@ -175,7 +175,7 @@ for (const { id, selector, es } of guarded.approved) {
     if (built) {
       await page.call("Page.addScriptToEvaluateOnNewDocument", { source: NOTHING_MEASURED });
       await page.go("?lang=es");
-      await page.until('document.readyState === "complete" && document.querySelector("#map.born") !== null', 600);
+      await page.until('location.search === "?lang=es" && document.readyState === "complete" && document.querySelector("#map.born") !== null', 600);
     }
     await page.speak("es");
     if (built) {

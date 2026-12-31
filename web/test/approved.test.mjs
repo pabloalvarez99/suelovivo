@@ -60,6 +60,10 @@ const SENTENCES = {
     "Este mapa no pinta ningún ritmo: faltan datos para darlo. No significa que el suelo esté quieto.",
     "This map paints no rate: the data are not enough to give one. It does not mean the ground is still.",
   ],
+  outside: [
+    "Aquí no se sabe: este punto quedó fuera de la imagen del radar. No significa que el suelo esté quieto.",
+    "Unknown here: this point fell outside the radar image. It does not mean the ground is still.",
+  ],
   onlySim: [
     "Probado solo en simulación: con imágenes reales será peor.",
     "Only tested in simulation: with real images it will be worse.",
