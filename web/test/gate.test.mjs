@@ -87,3 +87,60 @@ test("the change between two dates carries the margin of both", () => {
   assert.deepEqual(between(values, floor, 1, 3), { moved: -12, margin: 10 });
   assert.equal(between(values, floor, 1, 2), undefined);
 });
+
+// WASM cuts 1.25 to 1, and reads "64", null or NaN as a number, without a word.
+const series = () => JSON.parse(readFileSync(new URL("../public/data/series/scene.json", import.meta.url), "utf8"));
+const NOT_NUMBERS = ["64", "", null, undefined, true, [64], Number.NaN, Number.POSITIVE_INFINITY];
+/** The values of one field that were let through. */
+const shown = (values, scene) => values.filter((v) => refusal(scene(v)) === null).map((v) => (typeof v === "string" ? `"${v}"` : String(v)));
+
+test("a tile side that is not a whole number refuses the series whole", () => {
+  const s = series();
+  const scene = (tile) => ({ ...s, series: { ...s.series, tile } });
+  assert.equal(refusal(scene(1.25)), "the series is not encoded as this viewer reads it");
+  assert.deepEqual(shown([...NOT_NUMBERS, 1.25, 64.5, 0, -64, 4097], scene), []);
+  assert.deepEqual([1, 64, 4096].map((v) => refusal(scene(v))), [null, null, null]);
+});
+
+test("the sides of the map are whole numbers the engine takes", () => {
+  for (const side of ["width", "height"]) {
+    const scene = (v) => ({ ...good, reference: { x: 0, y: 0, radius_m: 600 }, [side]: v });
+    assert.deepEqual(shown([...NOT_NUMBERS, 260.5, 0, -1, 4097, 2 ** 32 + 260], scene), [], side);
+    assert.deepEqual([1, 4096].map((v) => refusal(scene(v))), [null, null], side);
+  }
+});
+
+test("the reference area is a point of the map, with a radius", () => {
+  const rings = { ...good, layers: Object.fromEntries(Object.entries(good.layers).filter(([name]) => name !== "los" && name !== "sigma")) };
+  // Its circle is drawn even where no millimetres need it.
+  for (const base of [good, rings]) {
+    for (const [axis, side] of [["x", "width"], ["y", "height"]]) {
+      const scene = (v) => ({ ...base, reference: { ...base.reference, [axis]: v } });
+      assert.deepEqual(shown([...NOT_NUMBERS, 1.5, -1, base[side]], scene), [], axis);
+      assert.deepEqual([0, base[side] - 1].map((v) => refusal(scene(v))), [null, null], axis);
+    }
+    const scene = (radius_m) => ({ ...base, reference: { ...base.reference, radius_m } });
+    assert.deepEqual(shown([...NOT_NUMBERS, 0, -600], scene), []);
+  }
+  assert.equal(refusal({ ...rings, reference: null }), null);
+});
+
+test("the size of a pixel and the wavelength are positive numbers", () => {
+  for (const name of ["pixel_m", "wavelength_m"]) {
+    assert.deepEqual(shown([...NOT_NUMBERS, 0, -60], (v) => ({ ...good, [name]: v })), [], name);
+  }
+});
+
+test("a series has no more dates than the engine takes", () => {
+  const s = series();
+  const scene = (count) => ({ ...s, days: Array.from({ length: count }, (_, i) => i), sigma_date: Array.from({ length: count }, () => 1) });
+  assert.equal(refusal(scene(16384)), null);
+  assert.notEqual(refusal(scene(16385)), null);
+});
+
+test("a pair carries no series, whose tiles would be read unchecked", () => {
+  const { days, sigma_date, series: tiles } = series();
+  for (const extra of [{ days }, { sigma_date }, { series: { ...tiles, tile: 1.25 } }]) {
+    assert.notEqual(refusal({ ...good, ...extra }), null, Object.keys(extra).join());
+  }
+});

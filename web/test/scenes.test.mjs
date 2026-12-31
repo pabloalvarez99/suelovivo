@@ -144,6 +144,30 @@ test("a scene opened again is fetched again", async () => {
   assert.deepEqual([point.painted, point.said, point.series], [false, false, LOST]);
 });
 
+test("a tile side that is not whole is refused before any tile is asked for", async () => {
+  const worker = await start();
+  const content = files([WHOLE, WHOLE]);
+  const manifest = JSON.parse(new TextDecoder().decode(content["scene.json"]));
+  manifest.series.tile = 1.25;
+  content["scene.json"] = new TextEncoder().encode(JSON.stringify(manifest));
+  await worker.open("a", content);
+  await worker.serve();
+  assert.deepEqual(worker.said.map((m) => m.type), ["refused"]);
+  assert.deepEqual(worker.asked.map((r) => r.path), ["suelovivo.wasm", "data/a/scene.json"]);
+});
+
+test("a point that is not on the map is not read", async () => {
+  const worker = await start();
+  await worker.open("a", files([WHOLE, LOST]));
+  await worker.serve();
+  for (const x of [0.5, -1, 2, Number.NaN, "1"]) {
+    const before = worker.said.length;
+    await worker.read(x);
+    assert.deepEqual(worker.said.slice(before).map((m) => m.type), ["error"], String(x));
+  }
+  assert.deepEqual((await worker.read(1)).series, LOST);
+});
+
 test("a tile of a load that failed cannot write into the next scene", async () => {
   const worker = await start();
   // Point 1 has no file: 404. Point 0 is on its way.

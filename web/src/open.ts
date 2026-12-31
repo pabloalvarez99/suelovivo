@@ -3,7 +3,7 @@
  * tiles, asked for once. The map, the sentence and the curve all read from it,
  * and nothing that arrives for one scene can reach another.
  */
-import { refusal } from "./gate.ts";
+import { refusal, whole } from "./gate.ts";
 import { LAYERS, type Manifest, type Mode, type Reading } from "./scene.ts";
 
 interface Exports {
@@ -152,6 +152,7 @@ export async function openScene(url: string, signal: AbortSignal): Promise<Scene
       return { width: manifest.width, height: manifest.height, rgba: wasm.memory.buffer.slice(pointer, pointer + length) as ArrayBuffer };
     },
     read(x, y) {
+      if (!whole(x, 0, manifest.width - 1) || !whole(y, 0, manifest.height - 1)) throw new Error("point outside the map");
       const at = (index: number) => wasm.value(index, x, y);
       return {
         los: at(1),
