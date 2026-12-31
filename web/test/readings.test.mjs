@@ -12,8 +12,8 @@ const CRACKS = {
 
 const pair = { version: 1, layers: { los: {} }, wavelength_m: 0.0555 };
 const rings = { version: 1, layers: {}, wavelength_m: 0.0555 };
-const series = { version: 2, days: [0, 180, 360], layers: {} };
-const short = { version: 2, days: [0, 180, 348], layers: {} };
+const series = { version: 2, days: [0, 90, 180, 270, 360], layers: {} };
+const short = { version: 2, days: [0, 90, 180, 270, 348], layers: {} };
 const point = (more) => ({ height: 1, coherence: 0.9, ...more });
 const noRate = (values) => point({ velocity: NaN, ci95: NaN, series: values });
 
@@ -27,14 +27,14 @@ const READINGS = [
   ["away", pair, point({ los: -12, sigma: 1 })],
   ["still", pair, point({ los: 1, sigma: 3 })],
   ["noValue", series, point({ velocity: 7, ci95: 0 })],
-  ["noRate", series, noRate([0, 1, 2])],
-  ["noRate", series, noRate([NaN, NaN, NaN])],
-  ["noRateLast", series, noRate([0, 1, NaN])],
-  ["noRateShort", short, noRate([0, 1, 2])],
-  ["noRateShort", short, noRate([0, 1, NaN])],
-  ["towardRate", series, point({ velocity: 12, ci95: 2, series: [0, 1, 2] })],
-  ["awayRate", series, point({ velocity: -12, ci95: 2, series: [0, 1, 2] })],
-  ["stillRate", series, point({ velocity: 1, ci95: 6, series: [0, 1, 2] })],
+  ["noRate", series, noRate([0, 1, 2, 3, 4])],
+  ["noRate", series, noRate([NaN, NaN, NaN, NaN, NaN])],
+  ["noRateLast", series, noRate([0, 1, 2, 3, NaN])],
+  ["noRateShort", short, noRate([0, 1, 2, 3, 4])],
+  ["noRateShort", short, noRate([0, 1, 2, 3, NaN])],
+  ["towardRate", series, point({ velocity: 12, ci95: 2, series: [0, 1, 2, 3, 4] })],
+  ["awayRate", series, point({ velocity: -12, ci95: 2, series: [0, 1, 2, 3, 4] })],
+  ["stillRate", series, point({ velocity: 1, ci95: 6, series: [0, 1, 2, 3, 4] })],
 ];
 
 /** The words of a sentence before its first figure. */

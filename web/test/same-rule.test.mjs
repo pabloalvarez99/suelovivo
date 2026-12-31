@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { refusal } from "../src/gate.ts";
-import { readingText } from "../src/sentences.ts";
+import { MIN_RATE_DATES, readingText } from "../src/sentences.ts";
 
 const { instance } = await WebAssembly.instantiate(readFileSync(new URL("../public/suelovivo.wasm", import.meta.url)));
 const wasm = instance.exports;
@@ -62,6 +62,14 @@ const MARGINS = 160;
 const REACH = 24;
 const WIDTH = 2 * (2 * REACH + 1);
 
+/** Gives the engine the dates on which each point of the map was measured. */
+function measured(width, height, series) {
+  const tile = new Int16Array(width * height * series.length);
+  series.forEach((values, date) => tile.set(values.map((v) => (Number.isFinite(v) ? v : -32768)), date * width * height));
+  copy(wasm.series_buffer(0, 0, width, height), tile);
+  wasm.series_read();
+}
+
 /** Draws those points and says of each whether the map colours it and what it reads. */
 function points(value, margin, factor, days) {
   assert.equal(wasm.init(WIDTH, MARGINS, 100), 1);
@@ -78,6 +86,7 @@ function points(value, margin, factor, days) {
   copy(wasm.layer_buffer(margin), bounds);
   copy(wasm.layer_buffer(LAYER.coherence), new Uint8Array(moved.length).fill(230));
   copy(wasm.layer_buffer(LAYER.height), new Int16Array(moved.length).fill(500));
+  if (days) measured(WIDTH, MARGINS, days.map(() => new Array(moved.length).fill(0)));
   const drawn = wasm.render(1);
   const rgba = new Uint8Array(wasm.memory.buffer, drawn, moved.length * 4);
   return Array.from(moved, (_, k) => {
@@ -102,8 +111,18 @@ test("two dates: the map colours a point exactly when its sentence says a moveme
   assert.ok(painted > 2000, `${painted}`);
 });
 
-test("a series: the map colours a rate exactly when its sentence says one, and never under a year", () => {
-  for (const [days, rated] of [[[0, 12, 24], false], [[0, 180, 359.9], false], [[0, 180, 360], true], [[5, 180, 364.9], false], [[5, 180, 365], true]]) {
+test("a series: the map colours a rate exactly when its sentence says one, and never under a year or five dates", () => {
+  const cases = [
+    [[0, 90, 180], false],
+    [[0, 180, 360], false],
+    [[0, 120, 240, 360], false],
+    [[0, 12, 24, 36, 48], false],
+    [[0, 90, 180, 270, 359.9], false],
+    [[0, 90, 180, 270, 360], true],
+    [[5, 90, 180, 270, 364.9], false],
+    [[5, 90, 180, 270, 365], true],
+  ];
+  for (const [days, rated] of cases) {
     const manifest = { version: 2, days, layers: {}, wavelength_m: 0.0555 };
     let painted = 0;
     for (const p of points(LAYER.velocity, LAYER.ci95, 1, days)) {
@@ -116,24 +135,35 @@ test("a series: the map colours a rate exactly when its sentence says one, and n
   }
 });
 
-test("a point says a rate exactly when its own dates span a year and reach the last one", () => {
+// A scene another version wrote may hold a rate its history does not: the map
+// gets the same layers and dates as the sentence, gaps and all.
+test("the map colours a point exactly when its sentence says a rate, whatever dates it lacks", () => {
   const random = draws(51);
   const seen = { true: 0, false: 0 };
+  let fewest = Infinity;
   for (let n = 0; n < 5000; n++) {
     const step = [12, 30, 89.9, 90, 120][Math.floor(random() * 5)];
-    const days = Array.from({ length: 3 + Math.floor(random() * 30) }, (_, i) => i * step);
-    const values = days.map(() => (random() < 0.15 ? NaN : 1));
-    const measured = days.filter((_, i) => Number.isFinite(values[i]));
-    // The Rust crate's span rule, asked for the days this point was measured on.
+    const days = Array.from({ length: 3 + Math.floor(random() * 12) }, (_, i) => i * step);
+    const lose = random() < 0.5 ? 0.15 : 0.6;
+    const values = days.map(() => (random() < lose ? NaN : 1));
     assert.equal(wasm.init(1, 1, 100), 1);
-    dates(measured, measured);
+    dates(days, days.map((_, i) => Math.min(i, 1)));
     copy(wasm.layer_buffer(LAYER.velocity), Int16Array.of(200));
     copy(wasm.layer_buffer(LAYER.ci95), Uint16Array.of(20));
     copy(wasm.layer_buffer(LAYER.coherence), Uint8Array.of(230));
-    const rated = wasm.range_mm() > 0 && Number.isFinite(values[values.length - 1]);
+    copy(wasm.layer_buffer(LAYER.height), Int16Array.of(500));
+    // Before the engine knows the history of a point, it paints no rate.
+    assert.equal(wasm.range_mm(), 0);
+    measured(1, 1, values.map((v) => [v]));
+    const drawn = wasm.render(1);
+    const [r, g, b] = new Uint8Array(wasm.memory.buffer, drawn, 4);
+    const painted = r !== g || g !== b;
     const text = readingText("es", { version: 2, days, layers: {} }, { height: 1, coherence: 0.9, velocity: 20, ci95: 2, series: values });
-    assert.equal(says(text), rated, `${days} | ${values}: ${text}`);
-    seen[rated]++;
+    assert.equal(says(text), painted, `${days} | ${values}: ${text}`);
+    seen[painted]++;
+    if (painted) fewest = Math.min(fewest, values.filter(Number.isFinite).length);
   }
   assert.ok(seen.true > 500 && seen.false > 500, JSON.stringify(seen));
+  // The page's copy of the fewest dates is the engine's.
+  assert.equal(fewest, MIN_RATE_DATES);
 });

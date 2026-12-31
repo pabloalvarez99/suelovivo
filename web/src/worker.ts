@@ -7,6 +7,8 @@ interface Exports {
   layer_buffer(index: number): number;
   dates_buffer(which: number, count: number): number;
   dates_accepted(): number;
+  series_buffer(x: number, y: number, across: number, down: number): number;
+  series_read(): void;
   render(mode: number): number;
   range_mm(): number;
   margin_mm(): number;
@@ -39,20 +41,51 @@ async function bytes(url: URL, expected: number): Promise<ArrayBuffer> {
   return data;
 }
 
+/** Where a tile of the series lies, how big it is and its bytes. */
+async function tileOf(tx: number, ty: number) {
+  const { series, days, width, height } = manifest;
+  const [x, y] = [tx * series!.tile, ty * series!.tile];
+  const across = Math.min(series!.tile, width - x);
+  const down = Math.min(series!.tile, height - y);
+  const url = new URL(`series/${tx}_${ty}.i16.gz`, scene);
+  return { x, y, across, down, url, fetch: () => bytes(url, across * down * days!.length * 2) };
+}
+
+/**
+ * Tells the engine on which dates each point was measured, so that it paints a
+ * rate only where the sentence of the point would say one. The tiles are not
+ * kept here: a reading keeps the ones it asks for.
+ */
+async function measuredDates(): Promise<void> {
+  const { series, width, height } = manifest;
+  if (!series) return;
+  const places = [];
+  for (let ty = 0; ty * series.tile < height; ty++) for (let tx = 0; tx * series.tile < width; tx++) places.push([tx, ty] as const);
+  await Promise.all(
+    places.map(async ([tx, ty]) => {
+      const tile = await tileOf(tx, ty);
+      const data = await tile.fetch();
+      // Pointer first: allocating can replace memory.buffer.
+      const pointer = wasm.series_buffer(tile.x, tile.y, tile.across, tile.down);
+      if (!pointer) throw new Error("bad series tile");
+      new Uint8Array(wasm.memory.buffer, pointer, data.byteLength).set(new Uint8Array(data));
+      wasm.series_read();
+    }),
+  );
+}
+
 /** The history of one pixel, fetching only the tile that holds it. */
 async function history(x: number, y: number): Promise<number[] | undefined> {
-  const { series, days, width, height } = manifest;
+  const { series, days } = manifest;
   if (!series || !days) return undefined;
-  const [tx, ty] = [Math.floor(x / series.tile), Math.floor(y / series.tile)];
-  const across = Math.min(series.tile, width - tx * series.tile);
-  const down = Math.min(series.tile, height - ty * series.tile);
-  const url = new URL(`series/${tx}_${ty}.i16.gz`, scene);
+  const found = await tileOf(Math.floor(x / series.tile), Math.floor(y / series.tile));
+  const { across, down, url } = found;
   let tile = tiles.get(url.href);
   if (!tile) {
-    tile = new DataView(await bytes(url, across * down * days.length * 2));
+    tile = new DataView(await found.fetch());
     tiles.set(url.href, tile);
   }
-  const at = (y - ty * series.tile) * across + (x - tx * series.tile);
+  const at = (y - found.y) * across + (x - found.x);
   return days.map((_, date) => {
     const raw = tile.getInt16((date * across * down + at) * 2, true);
     return raw === -32768 ? Number.NaN : raw * series.scale;
@@ -89,6 +122,7 @@ async function load(url: string): Promise<boolean> {
       new Uint8Array(wasm.memory.buffer, pointer, expected).set(new Uint8Array(data));
     }),
   );
+  await measuredDates();
   send({ type: "scene", manifest, rangeMm: wasm.range_mm(), marginMm: wasm.margin_mm() });
   return true;
 }

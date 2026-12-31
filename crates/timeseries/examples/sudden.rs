@@ -116,12 +116,13 @@ fn track(network: &Network, step: f64, air: f64, seed: u64) -> (Vec<Raster<f32>>
     let series = invert_stack(network, &metres, &weights);
     let map = map(
         &network.days,
+        &series.displacement,
         &series.velocity,
         &series.velocity_ci95,
         &weights,
     );
     let quiet = (0..SIDE * SIDE)
-        .map(|k| series.velocity.data[k].is_finite() && map.painted(k % SIDE, k / SIDE).is_none())
+        .map(|k| map.dotted(k % SIDE, k / SIDE))
         .collect();
     (series.displacement, quiet)
 }
@@ -154,6 +155,7 @@ fn main() {
     let seeds: u64 = std::env::args()
         .nth(1)
         .map_or(4, |a| a.parse().expect("seeds"));
+    share::some(seeds);
     let network = network();
 
     println!(

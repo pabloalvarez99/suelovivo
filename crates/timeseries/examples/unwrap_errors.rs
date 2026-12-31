@@ -135,6 +135,7 @@ fn main() {
     let seeds: u64 = std::env::args()
         .nth(1)
         .map_or(10, |a| a.parse().expect("seeds"));
+    share::some(seeds);
     println!("{seeds} scenes per row\n");
     println!(
         "| sank, cm | temporal coherence | kept | wrong among kept | scenes with any wrong | near the bowl: kept | near the bowl: wrong among kept | near the bowl: wrong without unwrapping |"

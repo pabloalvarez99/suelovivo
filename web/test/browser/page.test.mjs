@@ -231,6 +231,8 @@ test("a span of the series is told in words, with its margin", async () => {
   const page = await open(screens.phone);
   await page.speak("es");
   await page.run('document.getElementById("example-series").click()');
+  // The engine was told the dates of each point, or the map would paint no rate.
+  await page.until('/mm (por año|a year|per year)/.test(document.getElementById("key").textContent)');
   await page.until('document.getElementById("key").textContent.length > 0 && !document.getElementById("status").textContent');
   await page.run(`{
     const map = document.getElementById("map"), box = map.getBoundingClientRect();
@@ -405,15 +407,17 @@ test("the map is read with the arrow keys alone", async () => {
 });
 
 test("a reading is never shown beside the marker of another point", async () => {
-  // Two tiles of the series wait from the start, in a browser with no offline copy of them.
+  // The map needs every tile; the readings after it find two of them waiting.
   const browser = await launch();
   const arrive = {};
-  for (const tile of ["0_0", "2_2"]) held.set(`/data/series/series/${tile}.i16.gz`, new Promise((resolve) => (arrive[tile] = resolve)));
   try {
     const page = await open(screens.phone, browser);
     await page.speak("es");
     await page.run('document.getElementById("example-series").click()');
     await page.until('document.getElementById("key").textContent.length > 0 && !document.getElementById("status").textContent');
+    // No offline copy of the tiles may answer in the server's place.
+    await page.run("navigator.serviceWorker.ready.then(() => caches.keys()).then((keys) => Promise.all(keys.map((k) => caches.delete(k))))");
+    for (const tile of ["0_0", "2_2"]) held.set(`/data/series/series/${tile}.i16.gz`, new Promise((resolve) => (arrive[tile] = resolve)));
     const tap = (at) => page.run(`{
       const map = document.getElementById("map"), box = map.getBoundingClientRect();
       map.dispatchEvent(new MouseEvent("click", { clientX: box.left + box.width * ${at}, clientY: box.top + box.height * ${at} }));

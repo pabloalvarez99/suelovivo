@@ -6,6 +6,10 @@
 use suelovivo_interferometry::{GeometryMap, interferogram, resample_secondary};
 use suelovivo_synth::{Atmosphere, Deformation, Scene};
 
+#[path = "common/share.rs"]
+#[allow(dead_code)]
+mod share;
+
 const LOOKS: (usize, usize) = (4, 16);
 const WAVELENGTH: f64 = 0.055_465_76;
 /// Metres east of the centre of the scene where the control disc sits.
@@ -72,6 +76,7 @@ fn main() {
     let seeds: u64 = std::env::args()
         .nth(1)
         .map_or(8, |a| a.parse().expect("seeds"));
+    share::some(seeds);
     println!("{seeds} scenes per row; one or two cycles of line of sight at the centre\n");
     println!(
         "| radius, m | cycles | scenes that warn | control discs that warn | low pixels in the disc | pixels in the disc |"

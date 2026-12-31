@@ -22,6 +22,11 @@ suelovivo-interferometry = { path = "../interferometry" }
 suelovivo-synth = { path = "../synth" }
 suelovivo-sar = { path = "../sar" }
 
+# Its test holds what it counts as reading still.
+[[example]]
+name = "steps"
+test = true
+
 # Its tests hold what it calls painted to what the map paints.
 [[example]]
 name = "detect"

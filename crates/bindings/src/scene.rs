@@ -6,6 +6,8 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+use suelovivo_types::MIN_RATE_DATES;
+
 /// Integer encoding of one layer. Each one reserves a value for "no data".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dtype {
@@ -182,10 +184,18 @@ pub fn dated(days: &[f64], sigma_date: &[f64]) -> bool {
         && sigma_date[1..].iter().all(|&s| s > 0.0)
 }
 
-/// Whether the days on which something was measured, in order, are enough for a
-/// rate.
-pub fn spans_a_rate(days: &[f64]) -> bool {
-    matches!(days, [first, .., last] if last - first >= MIN_RATE_DAYS)
+/// Whether the history of one point holds a rate: enough dates measured, far
+/// enough apart, and the last date of the series among them. `measured` says of
+/// a date, by its index in `days`, whether the point has a value then. The one
+/// rule of the writer and the map; `rateText` in web/src/sentences.ts is held to
+/// it by web/test/same-rule.test.mjs.
+pub fn holds_a_rate(days: &[f64], measured: impl Fn(usize) -> bool) -> bool {
+    let mut seen = (0..days.len()).filter(|&d| measured(d));
+    let Some(first) = seen.next() else {
+        return false;
+    };
+    let (count, last) = seen.fold((1, first), |(n, _), d| (n + 1, d));
+    count >= MIN_RATE_DATES && days[last] - days[first] >= MIN_RATE_DAYS && last + 1 == days.len()
 }
 
 /// The history of every pixel of a v2 scene.
@@ -305,16 +315,11 @@ impl Scene {
                 .flat_map(|(_, v)| v.iter().enumerate())
                 .filter(|(_, v)| v.is_finite())
             {
-                let seen = |date: &Vec<f32>| date[k].is_finite();
-                let days: Vec<f64> = stack
-                    .days
-                    .iter()
-                    .zip(&stack.displacement)
-                    .filter(|(_, date)| seen(date))
-                    .map(|(&day, _)| day)
-                    .collect();
-                if !spans_a_rate(&days) || !stack.displacement.last().is_some_and(seen) {
-                    return Err("a rate needs a year of history and its last date measured");
+                let seen = |d: usize| stack.displacement[d][k].is_finite();
+                if !holds_a_rate(&stack.days, seen) {
+                    return Err(
+                        "a rate needs five dates, a year of history and its last date measured",
+                    );
                 }
             }
         }
@@ -495,18 +500,26 @@ mod tests {
             });
             s.check()
         };
-        let year = [0.0, 180.0, 360.0];
-        assert_eq!(series(&year, &[true; 3], 20.0), Ok(()));
+        const N: bool = false;
+        const Y: bool = true;
+        let year = [0.0, 90.0, 180.0, 270.0, 360.0];
+        let longer = [0.0, 90.0, 180.0, 270.0, 360.0, 450.0];
+        assert_eq!(series(&year, &[Y; 5], 20.0), Ok(()));
+        assert_eq!(series(&longer, &[N, Y, Y, Y, Y, Y], 20.0), Ok(()));
         for (days, measured) in [
-            ([0.0, 12.0, 24.0], [true; 3]),
-            ([0.0, 180.0, 359.9], [true; 3]),
-            (year, [false, true, true]),
-            (year, [true, true, false]),
-            ([0.0, 360.0, 720.0], [true, true, false]),
+            (&[0.0, 180.0, 360.0][..], &[Y; 3][..]),
+            (&[0.0, 120.0, 240.0, 360.0], &[Y; 4]),
+            (&year, &[Y, Y, N, Y, Y]),
+            (&[0.0, 12.0, 24.0, 36.0, 48.0], &[Y; 5]),
+            (&[0.0, 90.0, 180.0, 270.0, 359.9], &[Y; 5]),
+            (&longer, &[Y, Y, Y, Y, Y, N]),
         ] {
-            assert!(series(&days, &measured, 20.0).is_err(), "{days:?}");
+            assert!(
+                series(days, measured, 20.0).is_err(),
+                "{days:?} {measured:?}"
+            );
             // Without a rate the same history may be shown.
-            assert_eq!(series(&days, &measured, f32::NAN), Ok(()));
+            assert_eq!(series(days, measured, f32::NAN), Ok(()));
         }
     }
 

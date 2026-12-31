@@ -95,7 +95,8 @@ was resampled into its neighbours, is not caught by this.
 A sharp step through the middle of a grid, moved half 4608 pixels, 4 seeds, 31
 dates every 12 days, the least that gives a rate (`cargo run --release -p
 suelovivo-timeseries --example steps -- 4`). One cycle is 28 mm. "Right" is within
-the margin; "reads as still" is a rate that the page does not paint.
+the margin; "reads as still" is a rate that the page does not paint, right or
+wrong.
 
 | step, in cycles | unknown or a triplet fails | right | silently wrong | of all, reads as still |
 |---|---|---|---|---|
@@ -103,7 +104,7 @@ the margin; "reads as still" is a rate that the page does not paint.
 | 1 or 2 every 12 days | 0 % | 0 % | 100 % | 99.9 % |
 | 1.7 or 2.35 every 12 days | 100 % | 0 % | 0 % | 0 % |
 | 1.85 or 2.15 every 12 days | 0 % | 0 % | 100 % | 0 % (wrong rate) |
-| 0.3 all at once | 0 % | 99.9 % | 0.1 % | 0 % |
+| 0.3 all at once | 0 % | 99.9 % | 0.1 % | 85 % |
 | 1 or 2 all at once | 0 % | 0 % | 100 % | 99.9 % |
 | 1.7 or 2.35 all at once | 0 % | 0 % | 100 % | 76 to 85 % |
 | 1.85 or 2.15 all at once | 0 % | 0 % | 100 % | 98 % |

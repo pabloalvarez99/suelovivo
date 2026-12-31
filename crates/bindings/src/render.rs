@@ -1,7 +1,7 @@
 //! Draws a scene: grey shaded relief with one diverging colour scale on top.
 //! Only basic arithmetic and square roots, so output is identical everywhere.
 
-use crate::scene::{Layer, decode, spans_a_rate};
+use crate::scene::{Layer, decode, holds_a_rate};
 
 /// Below this coherence the radar signal is noise, so no colour is drawn.
 pub const MIN_COHERENCE: f64 = 0.3;
@@ -23,8 +23,11 @@ pub struct Grid {
     pub pixel_m: f64,
     /// Encoded layers, indexed like [`Layer::ALL`]; empty means absent.
     pub layers: [Vec<u8>; 9],
-    /// Days of a series, empty for a pair. They decide whether it has rates.
+    /// Days of a series, empty for a pair.
     pub days: Vec<f64>,
+    /// Per point, whether its own history holds a rate; filled by
+    /// [`Grid::history`]. A point not told of has no rate.
+    pub rated: Vec<bool>,
 }
 
 const AWAY: [f64; 3] = [33.0, 102.0, 172.0];
@@ -76,6 +79,15 @@ impl Grid {
         decode(layer, &self.layers[layer as usize], y * self.width + x)
     }
 
+    /// Takes note of the dates on which a point of a series was measured, by
+    /// their index in `days`.
+    pub fn history(&mut self, x: usize, y: usize, measured: impl Fn(usize) -> bool) {
+        if x < self.width && y < self.height {
+            self.rated.resize(self.width * self.height, false);
+            self.rated[y * self.width + x] = holds_a_rate(&self.days, measured);
+        }
+    }
+
     /// Hillshade in [0, 1] with the light from the north-west.
     fn shade(&self, x: usize, y: usize) -> f64 {
         let h = |x, y| self.value(Layer::Height, x, y);
@@ -111,10 +123,11 @@ impl Grid {
     }
 
     /// The 95 % margin at a point. None if it is not above zero, or if it is of
-    /// a rate and the series is too short to have any.
+    /// a rate and the history of the point does not hold one.
     fn margin(&self, x: usize, y: usize) -> Option<f64> {
         let (layer, factor) = self.margin_layer();
-        if layer == Layer::VelocityCi95 && !spans_a_rate(&self.days) {
+        let rated = || x < self.width && self.rated.get(y * self.width + x) == Some(&true);
+        if layer == Layer::VelocityCi95 && !rated() {
             return None;
         }
         let margin = self.value(layer, x, y).filter(|&m| m > 0.0)?;
@@ -132,6 +145,12 @@ impl Grid {
     pub fn painted(&self, x: usize, y: usize) -> Option<f64> {
         let (v, margin) = self.measured(x, y)?;
         (self.trusted(x, y) && stands(v, margin)).then_some(v)
+    }
+
+    /// Whether [`Mode::Millimetres`] dots a point: measured, within its margin.
+    /// It is what reads as still.
+    pub fn dotted(&self, x: usize, y: usize) -> bool {
+        self.trusted(x, y) && self.measured(x, y).is_some() && self.painted(x, y).is_none()
     }
 
     /// Largest absolute value coloured among coherent pixels.
@@ -201,10 +220,7 @@ impl Grid {
                     Some(c) if self.trusted(x, y) => c.map(|v| v * (0.55 + 0.5 * light)),
                     // Measured but within its margin: dotted, neither a
                     // direction nor the hatching of no measurement.
-                    _ if mode == Mode::Millimetres
-                        && self.trusted(x, y)
-                        && self.measured(x, y).is_some() =>
-                    {
+                    _ if mode == Mode::Millimetres && self.dotted(x, y) => {
                         let dot = x % DOTS < 2 && y % DOTS < 2;
                         [(190.0 + 60.0 * light) * if dot { 0.4 } else { 1.0 }; 3]
                     }
@@ -283,6 +299,18 @@ mod tests {
         assert_eq!(g.margin_mm(), 0.0);
     }
 
+    /// Every point measured on the dates for which `measured` holds.
+    fn told(g: &mut Grid, days: &[f64], measured: impl Fn(usize) -> bool) {
+        g.days = days.to_vec();
+        for y in 0..g.height {
+            for x in 0..g.width {
+                g.history(x, y, &measured);
+            }
+        }
+    }
+
+    const YEAR: [f64; 5] = [0.0, 90.0, 180.0, 270.0, 360.0];
+
     #[test]
     fn a_series_quotes_the_interval_of_its_rate() {
         let mut g = flat(0.9);
@@ -290,14 +318,23 @@ mod tests {
         assert_eq!(g.margin_mm(), 2.0);
         g.layers[Layer::Velocity as usize] = encode(Layer::Velocity, &[-20.0, 0.0, 10.0]);
         g.layers[Layer::VelocityCi95 as usize] = encode(Layer::VelocityCi95, &[3.0, 6.0, 4.0]);
-        g.days = vec![0.0, 180.0, 360.0];
+        // No rate before the history of a point is known.
+        g.days = YEAR.to_vec();
+        assert_eq!(g.range_mm(), 0.0);
+        told(&mut g, &YEAR, |_| true);
         assert_eq!(g.margin_mm(), 6.0);
         assert_eq!(g.range_mm(), 20.0);
-        // Under a year the same layers hold no rate, nor any margin of one.
-        for days in [vec![], vec![360.0], vec![0.0, 12.0, 24.0]] {
-            g.days = days;
-            assert_eq!(g.margin_mm(), 0.0);
-            assert_eq!(g.range_mm(), 0.0);
+        // Nor from a history too short, of too few dates, or without its last.
+        let short = [0.0, 12.0, 24.0, 36.0, 48.0];
+        for (days, lost) in [
+            (&YEAR[..], 4),
+            (&YEAR[..], 2),
+            (&short[..], 9),
+            (&[0.0, 180.0, 360.0][..], 9),
+        ] {
+            told(&mut g, days, |d| d != lost);
+            assert_eq!(g.margin_mm(), 0.0, "{days:?} without {lost}");
+            assert_eq!(g.range_mm(), 0.0, "{days:?} without {lost}");
         }
     }
 
@@ -326,7 +363,7 @@ mod tests {
         let draw = |velocity: f32, ci95: f32| {
             let mut g = flat(0.9);
             (g.width, g.height) = (SIDE, SIDE);
-            g.days = vec![0.0, 180.0, 360.0];
+            told(&mut g, &YEAR, |_| true);
             let n = SIDE * SIDE;
             g.layers[Layer::Velocity as usize] = encode(Layer::Velocity, &vec![velocity; n]);
             g.layers[Layer::VelocityCi95 as usize] = encode(Layer::VelocityCi95, &vec![ci95; n]);

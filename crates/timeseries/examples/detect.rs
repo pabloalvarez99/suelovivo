@@ -9,7 +9,8 @@
 //!
 //! Each seed is one synthetic history: three bowls of 5, 10 and 20 mm/year, a
 //! pass every 12 days for three years, new atmosphere and noise on every pass.
-//! Lengths under a year give no rate and are left out of the table.
+//! Lengths under a year give no rate and are left out of the table. A longer one
+//! with no point to measure says so in its row; if none has any, it fails.
 //!
 //! `DUMP=dir` also writes the observations, the truth and the results, for
 //! `scripts/compare_mintpy.py` and `examples/attack.rs`. `PASSES` shortens the
@@ -28,7 +29,7 @@ use share::percent;
 use suelovivo_interferometry::{GeometryMap, interferogram, resample_secondary};
 use suelovivo_sar::dem::{self, Area};
 use suelovivo_synth::{Acquisition, Atmosphere, Deformation, History, Scene, copiapo};
-use suelovivo_timeseries::{Network, Pair, invert_stack, reference_to};
+use suelovivo_timeseries::{MIN_RATE_DAYS, Network, Pair, invert_stack, reference_to};
 use suelovivo_types::{Raster, Slc};
 
 #[path = "common/map.rs"]
@@ -308,6 +309,7 @@ fn run(
         }
         let map = map(
             &days[..length],
+            &series.displacement,
             &series.velocity,
             &series.velocity_ci95,
             &coherence[..count],
@@ -353,6 +355,7 @@ fn run(
 fn main() {
     let mut args = std::env::args().skip(1);
     let seeds: u64 = args.next().map_or(20, |a| a.parse().expect("seeds"));
+    share::some(seeds);
     let atmosphere: f64 = args
         .next()
         .map_or(3.0, |a| a.parse().expect("atmosphere, mm"));
@@ -391,25 +394,52 @@ fn main() {
         "| passes | months | 5 mm/yr seen | 10 mm/yr seen | 20 mm/yr seen | false alarms | truth inside the 95 % interval | median half width, mm/yr | rate RMS error, mm/yr | no margin | 5, 10 and 20 mm/yr painted, of all points |"
     );
     println!("|---|---|---|---|---|---|---|---|---|---|---|");
-    for (&months, t) in MONTHS.iter().zip(&tallies).filter(|(_, t)| t.covered.1 > 0) {
-        let length = passes_within(&days, months);
+    let (rows, evaluated) = table(&days, &tallies);
+    for row in rows {
+        println!("{row}");
+    }
+    if !evaluated {
+        eprintln!("no row has a point with a margin: nothing was evaluated");
+        std::process::exit(1);
+    }
+}
+
+/// A row for every length reached that can give a rate, with points or not, and
+/// whether any of them evaluated a margin.
+fn table(days: &[f64], tallies: &[Tally; MONTHS.len()]) -> (Vec<String>, bool) {
+    let mut rows = Vec::new();
+    let mut evaluated = false;
+    for (&months, t) in MONTHS.iter().zip(tallies) {
+        let length = passes_within(days, months);
+        let reached = days
+            .last()
+            .is_some_and(|&d| d >= months * MONTH - 2.0 * DAYS);
+        if !reached || length == 0 || days[length - 1] - days[0] < MIN_RATE_DAYS {
+            continue;
+        }
         let n = t.covered.1 as f64;
         let share = |(n, of): (usize, usize), digits| percent(n, of, digits);
-        println!(
-            "| {length} | {months:.0} | {} | {} | {} | {} | {} | {:.1} | {:.1} | {} | {}, {}, {} |",
+        let figure = |v: f64| match t.covered.1 {
+            0 => "no points".into(),
+            _ => format!("{v:.1}"),
+        };
+        evaluated |= t.covered.1 > 0;
+        rows.push(format!(
+            "| {length} | {months:.0} | {} | {} | {} | {} | {} | {} | {} | {} | {}, {}, {} |",
             share(t.seen[0], 0),
             share(t.seen[1], 0),
             share(t.seen[2], 0),
             share(t.false_alarms, 1),
             share(t.covered, 1),
-            median(&t.half_widths) * 1e3,
-            (t.error2 / n).sqrt() * 1e3,
+            figure(median(&t.half_widths) * 1e3),
+            figure((t.error2 / n).sqrt() * 1e3),
             share(t.no_margin, 1),
             share(t.painted[0], 0),
             share(t.painted[1], 0),
             share(t.painted[2], 0),
-        );
+        ));
     }
+    (rows, evaluated)
 }
 
 #[cfg(test)]
@@ -423,11 +453,12 @@ mod tests {
             height: 1,
             data: vec![v],
         };
-        let map = map(days, &one(rate), &one(ci95), &[one(coherence)]);
+        let seen: Vec<_> = days.iter().map(|_| one(0.0)).collect();
+        let map = map(days, &seen, &one(rate), &one(ci95), &[one(coherence)]);
         map.painted(0, 0).is_some()
     }
 
-    const YEAR: [f64; 3] = [0.0, 180.0, 360.0];
+    const YEAR: [f64; 5] = [0.0, 90.0, 180.0, 270.0, 360.0];
 
     #[test]
     fn painted_is_what_the_map_paints() {
@@ -438,6 +469,27 @@ mod tests {
         assert!(!painted(-0.020, 0.002, 0.2, &YEAR));
         assert!(!painted(-0.020, f32::NAN, 0.9, &YEAR));
         assert!(!painted(-0.020, 0.002, 0.9, &[0.0, 12.0, 24.0]));
+    }
+
+    #[test]
+    fn a_table_that_evaluated_nothing_says_so() {
+        let days: Vec<f64> = (0..31).map(|n| f64::from(n) * DAYS).collect();
+        let mut tallies: [Tally; MONTHS.len()] = Default::default();
+        // Consecutive pairs alone: points with a history, none with a margin.
+        tallies[3].no_margin = (9, 9);
+        let (rows, evaluated) = table(&days, &tallies);
+        assert!(!evaluated);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert!(rows[0].starts_with("| 31 | 12 | no points |"), "{rows:?}");
+        assert!(!rows[0].contains("NaN"), "{rows:?}");
+        tallies[3].covered = (1, 1);
+        assert!(table(&days, &tallies).1);
+    }
+
+    #[test]
+    #[should_panic(expected = "nothing would be evaluated")]
+    fn a_table_of_no_seeds_is_refused() {
+        share::some(0);
     }
 
     #[test]

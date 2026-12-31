@@ -4,6 +4,10 @@
 //! range sample. Times are seconds from a common epoch chosen by the producer;
 //! both images of a pair and their orbits use the same epoch.
 
+/// Fewest dates a history needs to have a rate: one more than the terms of the
+/// fit. Here so that the fit, the writer of scenes and the map read one number.
+pub const MIN_RATE_DATES: usize = 5;
+
 /// Speed of light in vacuum, m/s.
 pub const SPEED_OF_LIGHT: f64 = 299_792_458.0;
 

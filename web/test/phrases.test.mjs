@@ -21,9 +21,9 @@ const storedMargin = (v) => {
   return (Math.fround(down * 0.1) >= Math.fround(v) ? down : down + 1) * 0.1;
 };
 
-const series = { version: 2, days: [0, 180, 360], layers: {}, wavelength_m: 0.055 };
+const series = { version: 2, days: [0, 90, 180, 270, 360], layers: {}, wavelength_m: 0.055 };
 const pair = { version: 1, layers: { los: {} }, wavelength_m: 0.055 };
-const reading = (over) => ({ height: 500, coherence: 0.8, los: NaN, sigma: NaN, velocity: NaN, ci95: NaN, series: [0, 1, 2], ...over });
+const reading = (over) => ({ height: 500, coherence: 0.8, los: NaN, sigma: NaN, velocity: NaN, ci95: NaN, series: [0, 1, 2, 3, 4], ...over });
 const MOVED = { es: /se acerc|se alej/, en: /mm (per year )?(closer|away)/ };
 /** The movement and the margin a sentence prints. */
 const printed = (said) => said.match(/([\d.,]+) mm.*?±([\d.,]+) mm/).slice(1).map((n) => Number(n.replace(/[.,]/g, "")));

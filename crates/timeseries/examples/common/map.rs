@@ -6,9 +6,11 @@ use suelovivo_types::Raster;
 
 /// The layers the page would be given for these rates, so that its own code says
 /// what it paints: millimetres rounded to be stored, and grey where the mean
-/// coherence is noise, the history too short or the margin unknown.
+/// coherence is noise, the history of the point holds no rate or the margin is
+/// unknown.
 pub fn map(
     days: &[f64],
+    displacement: &[Raster<f32>],
     rate: &Raster<f32>,
     ci95: &Raster<f32>,
     coherence: &[Raster<f32>],
@@ -29,6 +31,12 @@ pub fn map(
         (Layer::Coherence, mean),
     ] {
         grid.layers[layer as usize] = encode(layer, &values);
+    }
+    for (k, (x, y)) in (0..rate.height)
+        .flat_map(|y| (0..rate.width).map(move |x| (x, y)))
+        .enumerate()
+    {
+        grid.history(x, y, |d| displacement[d].data[k].is_finite());
     }
     grid
 }

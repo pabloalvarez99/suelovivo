@@ -14,6 +14,10 @@ use std::f64::consts::{PI, TAU};
 use suelovivo_timeseries::anchor;
 use suelovivo_types::Raster;
 
+#[path = "common/share.rs"]
+#[allow(dead_code)]
+mod share;
+
 const SIDE: usize = 96;
 
 struct Random(u64);
@@ -34,6 +38,7 @@ fn main() {
     let seeds: u64 = std::env::args()
         .nth(1)
         .map_or(20, |a| a.parse().expect("seeds"));
+    share::some(seeds);
     let shapes: [(&str, Lost); 4] = [
         ("disc of radius 8 in the middle", |x, y| x.hypot(y) < 8.0),
         ("ring 10-15 around the middle", |x, y| {

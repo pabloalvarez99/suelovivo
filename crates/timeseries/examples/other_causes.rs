@@ -8,6 +8,10 @@ use suelovivo_interferometry::{GeometryMap, interferogram, resample_secondary};
 use suelovivo_synth::{Atmosphere, Deformation, Pair, Scene};
 use suelovivo_types::{Complex32, Slc};
 
+#[path = "common/share.rs"]
+#[allow(dead_code)]
+mod share;
+
 const LOOKS: (usize, usize) = (4, 16);
 const WAVELENGTH: f64 = 0.055_465_76;
 
@@ -122,6 +126,7 @@ fn main() {
     let seeds: u64 = std::env::args()
         .nth(1)
         .map_or(8, |a| a.parse().expect("seeds"));
+    share::some(seeds);
     // Name, whether it is sinking, bowl cycles, what else changes, disc radius.
     let mut cases: Vec<(String, bool, f64, Change, f64)> = vec![(
         "nothing".into(),

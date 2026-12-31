@@ -9,7 +9,7 @@ import { TEXT } from "../src/text.ts";
 const read = (lang, sentence) => `${sentence} ${TEXT[lang].cracks}`;
 
 /** A year of history, measured on every date: what a rate needs to be said. */
-const YEAR = [0, 180, 360];
+const YEAR = [0, 90, 180, 270, 360];
 
 const sentences = (lang, manifest) => (reading) => readingText(lang, manifest, reading);
 
@@ -72,36 +72,46 @@ test("two dates: the movement said is never below the margin said", () => {
 });
 
 test("a series without a rate says why: too short, last date unmeasured, or not known", () => {
+  const short = [0, 90, 180, 270, 348];
+  const all = [0, 1, 2, 3, 4];
+  const lost = [0, 1, 2, 3, NaN];
+  const late = [NaN, 0, 1, 2, 3];
   for (const lang of ["es", "en"]) {
     const say = (days, series) =>
       sentences(lang, { version: 2, days, layers: {} })({ height: 1, coherence: 0.9, velocity: NaN, ci95: NaN, series });
-    assert.equal(say([0, 180, 348], [0, 1, 2]), read(lang, TEXT[lang].noRateShort));
-    assert.equal(say([0, 180, 360], [0, 1, 2]), read(lang, TEXT[lang].noRate));
+    assert.equal(say(short, all), read(lang, TEXT[lang].noRateShort));
+    assert.equal(say(YEAR, all), read(lang, TEXT[lang].noRate));
     // A whole year whose last date gave no signal: no months are missing.
-    assert.equal(say([0, 180, 360], [0, 1, NaN]), read(lang, TEXT[lang].noRateLast));
-    assert.equal(say([0, 360, 720], [0, 1, NaN]), read(lang, TEXT[lang].noRateLast));
+    assert.equal(say(YEAR, lost), read(lang, TEXT[lang].noRateLast));
+    assert.equal(say([0, 180, 360, 540, 720], lost), read(lang, TEXT[lang].noRateLast));
     // Both at once: a short series that also lost its last date.
-    assert.equal(say([0, 180, 348], [0, 1, NaN]), read(lang, `${TEXT[lang].noRateShort} ${TEXT[lang].noLast}`));
-    assert.equal(say([0, 180, 360], [NaN, 0, 1]), read(lang, TEXT[lang].noRateShort));
-    assert.equal(say([0, 180, 360], [NaN, NaN, NaN]), read(lang, TEXT[lang].noRate));
+    assert.equal(say(short, lost), read(lang, `${TEXT[lang].noRateShort} ${TEXT[lang].noLast}`));
+    assert.equal(say(YEAR, late), read(lang, TEXT[lang].noRateShort));
+    assert.equal(say(YEAR, [NaN, NaN, NaN, NaN, NaN]), read(lang, TEXT[lang].noRate));
   }
 });
 
-test("a finite rate is not said of a history too short, or without its last date", () => {
+test("a finite rate is not said of a history too short, of too few dates, or without its last date", () => {
   const point = { height: 1, coherence: 0.9, velocity: 20, ci95: 2 };
+  const all = [0, 1, 2, 3, 4];
+  const lost = [0, 1, 2, 3, NaN];
+  const weeks = [0, 12, 24, 36, 48];
   for (const lang of ["es", "en"]) {
     const t = TEXT[lang];
     const say = (days, series) => sentences(lang, { version: 2, days, layers: {} })({ ...point, series });
-    assert.equal(say([0, 12, 24], [0, 1, 2]), read(lang, t.noRateShort));
-    assert.equal(say([0, 180, 359.9], [0, 1, 2]), read(lang, t.noRateShort));
-    assert.equal(say([0, 180, 360], [NaN, 1, 2]), read(lang, t.noRateShort));
-    assert.equal(say([0, 180, 360], [0, 1, NaN]), read(lang, t.noRateLast));
-    assert.equal(say([0, 12, 24], [0, 1, NaN]), read(lang, `${t.noRateShort} ${t.noLast}`));
+    assert.equal(say(weeks, all), read(lang, t.noRateShort));
+    assert.equal(say([0, 90, 180, 270, 359.9], all), read(lang, t.noRateShort));
+    assert.equal(say(YEAR, [NaN, 1, 2, 3, 4]), read(lang, t.noRateShort));
+    // A whole year, but three or four dates of it.
+    assert.equal(say([0, 180, 360], [0, 1, 2]), read(lang, t.noRate));
+    assert.equal(say(YEAR, [0, 1, NaN, 3, 4]), read(lang, t.noRate));
+    assert.equal(say(YEAR, lost), read(lang, t.noRateLast));
+    assert.equal(say(weeks, lost), read(lang, `${t.noRateShort} ${t.noLast}`));
     // Nothing says which dates were measured: there is nothing to hold the rate.
-    for (const [days, series] of [[undefined, undefined], [[0, 180, 360], undefined], [[0, 180, 360], [NaN, NaN, NaN]]]) {
+    for (const [days, series] of [[undefined, undefined], [YEAR, undefined], [YEAR, [NaN, NaN, NaN, NaN, NaN]]]) {
       assert.equal(say(days, series), read(lang, t.noRate));
     }
-    assert.equal(say([0, 180, 360], [0, 1, 2]), read(lang, t.towardRate("20", "2")));
+    assert.equal(say(YEAR, all), read(lang, t.towardRate("20", "2")));
   }
 });
 

@@ -26,6 +26,8 @@ const PAIR_NOISE: f64 = 2.5;
 /// Days a history must span to get a rate: with less, a season and a trend
 /// cannot be told apart (`docs/seasonal-fit.md`).
 pub const MIN_RATE_DAYS: f64 = 360.0;
+
+pub use suelovivo_types::MIN_RATE_DATES;
 /// Variance of the rate with a yearly cycle fitted, over that without it,
 /// beyond which the dates cannot separate the two.
 const MAX_INFLATION: f64 = 1000.0;
@@ -299,6 +301,7 @@ fn student95(freedom: usize) -> f64 {
 
 /// Coefficients of the fit: offset, rate, and a yearly sine and cosine.
 const TERMS: usize = 4;
+const _: () = assert!(MIN_RATE_DATES == TERMS + 1);
 
 /// The rate of a history, with a yearly cycle fitted along with it.
 struct Rate {
@@ -321,7 +324,7 @@ fn rate(days: &[f64], values: &[f64]) -> Option<Rate> {
         .map(|(&t, &v)| (t / YEAR, v))
         .collect();
     let n = points.len();
-    if n <= TERMS {
+    if n < MIN_RATE_DATES {
         return None;
     }
     let mean = points.iter().map(|p| p.0).sum::<f64>() / n as f64;

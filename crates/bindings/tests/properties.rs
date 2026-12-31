@@ -59,9 +59,13 @@ fn grid(map: &Map, layer: Layer) -> Grid {
         width: SIDE,
         height: SIDE,
         pixel_m: 60.0,
-        days: vec![0.0, 180.0, 360.0],
+        days: vec![0.0, 90.0, 180.0, 270.0, 360.0],
         ..Grid::default()
     };
+    // Every point measured on every date, so that its history holds a rate.
+    for k in 0..SIDE * SIDE {
+        g.history(k % SIDE, k / SIDE, |_| true);
+    }
     g.layers[layer as usize] = encode(layer, &map.value);
     let margin = if layer == Layer::Velocity {
         Layer::VelocityCi95

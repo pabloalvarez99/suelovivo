@@ -8,7 +8,7 @@
 //! The right half of the grid moves away from the satellite as a block, either
 //! at a steady rate or all at once half way through the dates.
 //! Fewer than 31 dates span under 360 days: no rate, and every point unknown.
-//! "Reads as still" is a rate that the page does not paint.
+//! "Reads as still" is a rate that the page does not paint, whether right or wrong.
 
 use map::map;
 use share::percent;
@@ -24,10 +24,40 @@ mod share;
 const SIDE: usize = 96;
 const WAVELENGTH: f64 = 0.055_465_76;
 
+/// How the pixels that moved came out, in the columns of the table.
+#[derive(Default)]
+struct Count {
+    unknown: usize,
+    flagged: usize,
+    right: usize,
+    wrong: usize,
+    quiet: usize,
+}
+
+impl Count {
+    /// `right`: the truth is within the margin. `still`: the page dots it.
+    fn add(&mut self, known: bool, flagged: bool, right: bool, still: bool) {
+        if !known {
+            self.unknown += 1;
+        } else if flagged {
+            self.flagged += 1;
+        } else {
+            if right {
+                self.right += 1;
+            } else {
+                self.wrong += 1;
+            }
+            // Right or wrong, what the page dots reads as still.
+            self.quiet += usize::from(still);
+        }
+    }
+}
+
 fn main() {
     let seeds: u64 = std::env::args()
         .nth(1)
         .map_or(8, |a| a.parse().expect("seeds"));
+    share::some(seeds);
     let dates: usize = std::env::args()
         .nth(2)
         .map_or(31, |a| a.parse().expect("dates"));
@@ -51,7 +81,7 @@ fn main() {
     println!("|---|---|---|---|---|---|---|");
     for sudden in [false, true] {
         for cycles in [0.3, 1.0, 1.7, 1.85, 2.0, 2.15, 2.35] {
-            let (mut unknown, mut flagged, mut right, mut wrong, mut quiet) = (0, 0, 0, 0, 0);
+            let mut count = Count::default();
             for seed in 1..=seeds {
                 let mut state = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
                 let mut noise = move || {
@@ -116,6 +146,7 @@ fn main() {
                 let closure = closure_errors(&network, &radians);
                 let map = map(
                     &network.days,
+                    &series.displacement,
                     &series.velocity,
                     &series.velocity_ci95,
                     &weights,
@@ -138,28 +169,43 @@ fn main() {
                 for k in (0..SIDE * SIDE).filter(|&k| k % SIDE >= SIDE / 2) {
                     let v = f64::from(series.velocity.data[k]);
                     let half = f64::from(series.velocity_ci95.data[k]);
-                    if !v.is_finite() {
-                        unknown += 1;
-                    } else if closure.failed.data[k] > 0 {
-                        flagged += 1;
-                    } else if (v - rate).abs() <= half {
-                        right += 1;
-                    } else {
-                        wrong += 1;
-                        quiet += usize::from(map.painted(k % SIDE, k / SIDE).is_none());
-                    }
+                    count.add(
+                        v.is_finite(),
+                        closure.failed.data[k] > 0,
+                        (v - rate).abs() <= half,
+                        map.dotted(k % SIDE, k / SIDE),
+                    );
                 }
             }
             let all = seeds as usize * SIDE * SIDE / 2;
             println!(
                 "| {} | {cycles} | {} | {} | {} | {} | {} |",
                 if sudden { "all at once" } else { "per 12 days" },
-                percent(unknown, all, 1),
-                percent(flagged, all, 1),
-                percent(right, all, 1),
-                percent(wrong, all, 1),
-                percent(quiet, all, 1),
+                percent(count.unknown, all, 1),
+                percent(count.flagged, all, 1),
+                percent(count.right, all, 1),
+                percent(count.wrong, all, 1),
+                percent(count.quiet, all, 1),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A rate within its margin that the page does not paint reads as still,
+    /// as much as a wrong one; what is unknown or flagged does not.
+    #[test]
+    fn a_right_rate_the_page_dots_reads_as_still() {
+        let mut count = Count::default();
+        count.add(true, false, true, true);
+        count.add(true, false, false, true);
+        count.add(true, false, true, false);
+        count.add(true, true, true, true);
+        count.add(false, false, false, false);
+        assert_eq!((count.right, count.wrong, count.quiet), (2, 1, 2));
+        assert_eq!((count.flagged, count.unknown), (1, 1));
     }
 }

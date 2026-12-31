@@ -14,6 +14,8 @@ export const MIN_COHERENCE = 0.3;
 
 /** Same as `MIN_RATE_DAYS` in the Rust crate: a shorter history gets no rate. */
 export const MIN_RATE_DAYS = 360;
+/** Same as `MIN_RATE_DATES` in the Rust crate: fewer dates give no rate. */
+export const MIN_RATE_DATES = 5;
 
 export const number = (lang: Lang, v: number, digits = 0) =>
   v.toLocaleString(lang === "es" ? "es-CL" : "en", { maximumFractionDigits: digits, minimumFractionDigits: digits });
@@ -65,6 +67,7 @@ function rateText(lang: Lang, manifest: Manifest, r: Reading): string {
   if (lost && last - days[0]! >= MIN_RATE_DAYS) return t.noRateLast;
   if (lost) return `${t.noRateShort} ${t.noLast}`;
   if (short) return t.noRateShort;
+  if (dated.length < MIN_RATE_DATES) return t.noRate;
   if (!Number.isFinite(r.velocity) || !Number.isFinite(r.ci95)) return t.noRate;
   const got = weigh(lang, r.velocity, r.ci95);
   if (!got.said) return t.stillRate(got.margin);
