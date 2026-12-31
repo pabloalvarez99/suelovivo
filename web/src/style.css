@@ -113,7 +113,7 @@ figure { min-width: 0; }
 .span label { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
 .span input { flex: 1 1 8rem; min-width: 0; accent-color: var(--link); }
 #history-marks { fill: none; stroke: var(--link); stroke-width: 1.5; }
-.how main { max-width: 40rem; margin: 0 auto; }
+.how main { display: block; max-width: 40rem; margin: 0 auto; }
 .how a.name { color: inherit; text-decoration: none; }
 .how svg { display: block; width: 100%; height: auto; border: 1px solid var(--rule); }
 .how h2 { font-size: 1.1rem; margin: 1.5rem 0 0.5rem; }
