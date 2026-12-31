@@ -56,3 +56,18 @@ test("every reading of a point says once, at its end, to believe new cracks over
   }
   assert.deepEqual(missing, []);
 });
+
+test("a point with no measurement never reads as still ground", () => {
+  const still = { es: /No significa que el suelo esté quieto/, en: /It does not mean the ground is still/ };
+  const missing = [];
+  let seen = 0;
+  for (const lang of ["es", "en"]) {
+    for (const [key, manifest, reading] of READINGS.filter(([key]) => /^(outside|noise|no)/.test(key))) {
+      const text = readingText(lang, manifest, reading);
+      seen++;
+      if (!still[lang].test(text)) missing.push(`${lang}: ${key}: ${text}`);
+    }
+  }
+  assert.ok(seen >= 18, `only ${seen} readings seen`);
+  assert.deepEqual(missing, []);
+});

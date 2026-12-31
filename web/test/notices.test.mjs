@@ -237,3 +237,13 @@ test("every sentence of the notice has its official source written down", () => 
   }
   assert.deepEqual(missing, []);
 });
+
+// "No collapse warnings" is also how a quiet day is announced.
+test("the short warning says what the page does not do, never that there are no warnings", () => {
+  const starts = { es: "Esta página no avisa derrumbes. ", en: "This page does not warn of collapses. " };
+  const calm = { es: /\b(no hay|sin|ning[úu]n[ao]?) (avisos?|alertas?|advertencias?)\b/i, en: /\bno (\w+ )?(warnings?|alerts?)\b/i };
+  for (const lang of ["es", "en"]) {
+    assert.ok(TEXT[lang].short.startsWith(starts[lang]), TEXT[lang].short);
+    assert.deepEqual(everything(lang).filter((text) => calm[lang].test(text)), []);
+  }
+});
