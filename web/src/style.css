@@ -136,6 +136,8 @@ figure { min-width: 0; }
 @media (max-width: 51.99rem) {
   header { padding: 0.25rem 0; }
   h1 { margin: 0.4rem 0 0.2rem; font-size: 1.4rem; }
+  /* The size of the other warnings: three lines whatever the font of the phone. */
+  #short { font-size: 0.95rem; padding-left: 0.5rem; }
   figure { margin-top: 0.4rem; }
   .intro p { margin: 0.25rem 0; line-height: 1.35; }
   .toolbar { gap: 0 0.25rem; }
