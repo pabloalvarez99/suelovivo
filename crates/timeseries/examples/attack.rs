@@ -315,6 +315,7 @@ fn main() {
     );
     println!("|---|---|---|---|---|---|---|---|---|");
     let mut detection = Vec::new();
+    let mut evaluated = false;
     for dates in ["full", "winter"] {
         let histories = load_all(dates);
         for (name, attack) in cases {
@@ -338,6 +339,7 @@ fn main() {
                 for part in &parts {
                     t.merge(&part[length]);
                 }
+                evaluated |= measured(&t);
                 t.half_widths.sort_by(f64::total_cmp);
                 let half = t.half_widths.get(t.half_widths.len() / 2);
                 println!(
@@ -365,5 +367,47 @@ fn main() {
     println!("|---|---|---|---|---|");
     for row in detection {
         println!("{row}");
+    }
+    if !evaluated {
+        eprintln!("no row has a point with a margin: nothing was evaluated");
+        std::process::exit(1);
+    }
+}
+
+/// Whether a row had any point with a margin to hold against the truth.
+fn measured(t: &Tally) -> bool {
+    t.all.1 > 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_row_without_a_point_with_a_margin_evaluated_nothing() {
+        // Dates too short for a rate: every share of the row is "-".
+        let history = History {
+            width: 7,
+            height: 9,
+            days: vec![0.0, 12.0, 24.0],
+            pairs: vec![Pair {
+                first: 0,
+                second: 1,
+            }],
+            observations: vec![vec![0.0; 63]],
+            coherence: vec![Raster {
+                width: 7,
+                height: 9,
+                data: vec![0.9; 63],
+            }],
+            truth: vec![0.0; 63],
+            marks: vec![1; 63],
+            place: [vec![0.0; 63], vec![0.0; 63], vec![0.0; 63]],
+        };
+        let mut tallies = vec![Tally::default(); MONTHS.len()];
+        run(&history, 31, Attack::default(), 0.0, &mut tallies);
+        assert!(!tallies.iter().any(measured));
+        tallies[0].all = (0, 1);
+        assert!(measured(&tallies[0]));
     }
 }

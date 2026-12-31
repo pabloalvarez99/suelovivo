@@ -36,3 +36,8 @@ test = true
 [[example]]
 name = "sudden"
 test = true
+
+# Its test holds that a table that evaluated nothing is not a success.
+[[example]]
+name = "attack"
+test = true
