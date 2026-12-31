@@ -90,29 +90,28 @@ phase of exactly zero is taken as a filled hole, also before a reference level i
 subtracted from it. A zero that stands for no data but has noise added to it, or
 was resampled into its neighbours, is not caught by this.
 
-A sharp step through the middle of a grid, moved half 4608 pixels, 4 seeds, 8
-dates every 12 days (`cargo run --release -p suelovivo-timeseries --example
-steps -- 4`). One cycle is 28 mm. This table was measured with the
-straight-line rate, at commit 82b4bce; 8 dates every 12 days now give no rate.
+A sharp step through the middle of a grid, moved half 4608 pixels, 4 seeds, 31
+dates every 12 days, the least that gives a rate (`cargo run --release -p
+suelovivo-timeseries --example steps -- 4`). One cycle is 28 mm. "Right" is within
+the margin; "reads as still" is a rate that the page does not paint.
 
 | step, in cycles | unknown or a triplet fails | right | silently wrong | of all, reads as still |
 |---|---|---|---|---|
 | 0.3 every 12 days | 100 % | 0 % | 0 % | 0 % |
-| 1 or 2 every 12 days | 0 % | 0 % | 100 % | 99.6 % |
+| 1 or 2 every 12 days | 0 % | 0 % | 100 % | 99.9 % |
 | 1.7 or 2.35 every 12 days | 100 % | 0 % | 0 % | 0 % |
 | 1.85 or 2.15 every 12 days | 0 % | 0 % | 100 % | 0 % (wrong rate) |
-| 0.3 all at once | 0 % | 100 % | 0 % | 0 % |
-| 1 or 2 all at once | 0 % | 0 % | 100 % | 99.6 % |
-| 1.7 or 2.35 all at once | 0 % | 0 % | 100 % | under 1 % (wrong rate) |
-| 1.85 or 2.15 all at once | 0 % | 0 % | 100 % | 44 to 46 % |
+| 0.3 all at once | 0 % | 99.9 % | 0.1 % | 0 % |
+| 1 or 2 all at once | 0 % | 0 % | 100 % | 99.9 % |
+| 1.7 or 2.35 all at once | 0 % | 0 % | 100 % | 76 to 85 % |
+| 1.85 or 2.15 all at once | 0 % | 0 % | 100 % | 98 % |
 
 Triplets catch a step only when pairs of different spans wrap it differently. A
 whole number of cycles leaves every wrapped phase as still ground does, so no
 processing of these phases can tell them apart. A collapse between two passes
 is measured alike by every pair that spans it, so triplets never see it.
-More dates do not help: with 3, 5, 8 or 20 dates (`-- 2 <dates>`), no triplet
-failed for a sudden step of 1 or 2 cycles, and 99.6 to 99.8 % of the two-cycle
-step still read as still.
+More dates do not help: with 31 or 61 (`-- 2 <dates>`), no triplet failed for a
+sudden step of 1 or 2 cycles, and 99.9 to 100 % of it still read as still.
 Steps that are not whole cycles, a second orbit and loss of coherence are
 measured in [`docs/sudden-steps.md`](../../docs/sudden-steps.md).
 

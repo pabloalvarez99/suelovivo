@@ -3,17 +3,23 @@
 //!
 //! `cargo run --release -p suelovivo-timeseries --example steps -- [seeds] [dates]`
 //!
-//! Phase stacks without a radar simulation: 8 dates (or as asked, 3 at least) every 12 days, each tied
+//! Phase stacks without a radar simulation: 31 dates (or as asked) every 12 days, each tied
 //! to the two before it, 0.2 rad of noise per interferogram, coherence 0.9.
 //! The right half of the grid moves away from the satellite as a block, either
 //! at a steady rate or all at once half way through the dates.
-//!
-//! The documented tables are from commit 82b4bce. Since then there is no rate
-//! under 360 days, and short stacks come out as unknown.
+//! Fewer than 31 dates span under 360 days: no rate, and every point unknown.
+//! "Reads as still" is a rate that the page does not paint.
 
+use map::map;
+use share::percent;
 use std::f64::consts::{PI, TAU};
 use suelovivo_timeseries::{Network, Pair, anchor, closure_errors, invert_stack};
 use suelovivo_types::Raster;
+
+#[path = "common/map.rs"]
+mod map;
+#[path = "common/share.rs"]
+mod share;
 
 const SIDE: usize = 96;
 const WAVELENGTH: f64 = 0.055_465_76;
@@ -24,7 +30,7 @@ fn main() {
         .map_or(8, |a| a.parse().expect("seeds"));
     let dates: usize = std::env::args()
         .nth(2)
-        .map_or(8, |a| a.parse().expect("dates"));
+        .map_or(31, |a| a.parse().expect("dates"));
     assert!(dates >= 3, "closure needs three dates");
     let network = Network {
         days: (0..dates).map(|d| 12.0 * d as f64).collect(),
@@ -40,7 +46,7 @@ fn main() {
         SIDE * SIDE / 2
     );
     println!(
-        "| step | cycles | unknown | a triplet fails | right | silently wrong | of those, reads as still |"
+        "| step | cycles | unknown | a triplet fails | right | silently wrong | of all, reads as still |"
     );
     println!("|---|---|---|---|---|---|---|");
     for sudden in [false, true] {
@@ -108,16 +114,27 @@ fn main() {
                 let weights = vec![coherence.clone(); network.pairs.len()];
                 let series = invert_stack(&network, &metres, &weights);
                 let closure = closure_errors(&network, &radians);
+                let map = map(
+                    &network.days,
+                    &series.velocity,
+                    &series.velocity_ci95,
+                    &weights,
+                );
+                // The rate of the true history: for a step, what the same fit
+                // gives without noise and with every cycle right.
+                let toward = |phase: f64| -phase * WAVELENGTH / (4.0 * PI);
                 let rate = if sudden {
-                    // Least squares slope of a step half way through.
-                    let x: Vec<f64> = network.days.iter().map(|d| d / 365.25).collect();
-                    let mean = x.iter().sum::<f64>() / dates as f64;
-                    let up: f64 = x.iter().enumerate().map(|(d, x)| (x - mean) * at(d)).sum();
-                    up / x.iter().map(|x| (x - mean).powi(2)).sum::<f64>()
+                    let truth: Vec<f64> = network
+                        .pairs
+                        .iter()
+                        // Exactly zero would be taken for a hole.
+                        .map(|p| toward(at(p.second) - at(p.first)) + 1e-12)
+                        .collect();
+                    let solved = network.invert(&truth, &vec![1.0; truth.len()]);
+                    solved.map_or(f64::NAN, |s| s.velocity)
                 } else {
-                    TAU * cycles / (12.0 / 365.25)
-                } * -WAVELENGTH
-                    / (4.0 * PI);
+                    toward(TAU * cycles) / (12.0 / 365.25)
+                };
                 for k in (0..SIDE * SIDE).filter(|&k| k % SIDE >= SIDE / 2) {
                     let v = f64::from(series.velocity.data[k]);
                     let half = f64::from(series.velocity_ci95.data[k]);
@@ -125,24 +142,23 @@ fn main() {
                         unknown += 1;
                     } else if closure.failed.data[k] > 0 {
                         flagged += 1;
-                    } else if (v - rate).abs() <= half.max(0.005) {
+                    } else if (v - rate).abs() <= half {
                         right += 1;
                     } else {
                         wrong += 1;
-                        quiet += usize::from(v.abs() <= half.max(0.005));
+                        quiet += usize::from(map.painted(k % SIDE, k / SIDE).is_none());
                     }
                 }
             }
-            let all = (seeds as usize * SIDE * SIDE / 2) as f64;
-            let percent = |n: usize| 100.0 * n as f64 / all;
+            let all = seeds as usize * SIDE * SIDE / 2;
             println!(
-                "| {} | {cycles} | {:.1} % | {:.1} % | {:.1} % | {:.1} % | {:.1} % |",
+                "| {} | {cycles} | {} | {} | {} | {} | {} |",
                 if sudden { "all at once" } else { "per 12 days" },
-                percent(unknown),
-                percent(flagged),
-                percent(right),
-                percent(wrong),
-                percent(quiet),
+                percent(unknown, all, 1),
+                percent(flagged, all, 1),
+                percent(right, all, 1),
+                percent(wrong, all, 1),
+                percent(quiet, all, 1),
             );
         }
     }
