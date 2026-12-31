@@ -173,6 +173,9 @@ for (const [screen, size] of Object.entries(screens)) {
           const why = await page.run(problem(selector, anywhere, block));
           if (why) wrong.push(`${example}: ${kind} ${why}`);
         }
+        // The guide opens in the reader's language.
+        const guide = await page.run(problem(`.order a[href="${TEXT[lang].floodGuideUrl}"]`));
+        if (guide) wrong.push(`${example}: SENAPRED's guide ${guide}`);
         for (const { name, href } of guarded.links) {
           const why = await page.run(problem(`#warnings a[href="${href}"]`, false, "#warnings"));
           if (why) wrong.push(`${example}: link to ${name} ${why}`);
@@ -253,7 +256,7 @@ test("the explainer keeps its warnings and can be read without motion", async ()
     // The previous language's page is still there until this one has loaded.
     await page.until(`location.search === "?lang=${lang}" && document.readyState === "complete"`);
     await page.run("window.scrollTo(0, 0)");
-    for (const selector of ["#limits", "#unvalidated", "#official-text", "#official-examples", "#official-after", 'a[href="https://senapred.cl/aluviones/"]']) {
+    for (const selector of ["#limits", "#unvalidated", "#official-text", "#official-examples", "#official-after", `a[href="${TEXT[lang].floodGuideUrl}"]`]) {
       assert.equal(await page.run(problem(selector)), "", `${lang} ${selector}`);
     }
     for (const { href } of guarded.links) assert.equal(await page.run(problem(`a[href="${href}"]`)), "", `${lang} ${href}`);
@@ -261,6 +264,23 @@ test("the explainer keeps its warnings and can be read without motion", async ()
   }
   await page.run('if (!document.getElementById("moving").hidden) document.getElementById("motion").click()');
   assert.ok(await page.run('document.getElementById("stills").checkVisibility() && !document.getElementById("moving").checkVisibility()'));
+  await page.close();
+});
+
+// The two columns of the map's page squeezed the notice here and pushed the limits off the screen.
+test("on a desktop the explainer gives the notice its whole width, and shows the limits without scrolling", async () => {
+  const page = await open(screens.desktop);
+  for (const lang of ["es", "en"]) {
+    await page.go(`how.html?lang=${lang}`);
+    await page.until(`location.search === "?lang=${lang}" && document.readyState === "complete"`);
+    const { order, main, limits } = await page.run(`({
+      order: document.querySelector(".order").getBoundingClientRect().width,
+      main: document.querySelector("main").getBoundingClientRect().width,
+      limits: document.getElementById("limits").getBoundingClientRect().bottom,
+    })`);
+    assert.equal(order, main, `${lang}: the notice is ${order} px wide in ${main}`);
+    assert.ok(limits <= screens.desktop.height, `${lang}: the limits end at ${limits} px`);
+  }
   await page.close();
 });
 

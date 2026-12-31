@@ -14,8 +14,8 @@
     {
       "kind": "short",
       "selector": "#short-text",
-      "es": "No avisa derrumbes. Si ves grietas nuevas o que se ensanchan, créeles.",
-      "en": "No collapse warnings. New or widening cracks? Believe them."
+      "es": "Esta página no avisa derrumbes. Si ves grietas nuevas o que se ensanchan, créeles.",
+      "en": "This page does not warn of collapses. New or widening cracks? Believe them."
     },
     {
       "kind": "simulation",
@@ -68,14 +68,14 @@
     {
       "kind": "agency",
       "selector": "#official-examples",
-      "es": "Algunos ejemplos son suelo que se desliza o se hunde, grietas nuevas o que se ensanchan en el suelo o en cualquier construcción, árboles, postes o muros que empiezan a inclinarse, un estruendo cerca de un cauce o agua que se enturbia, sube o baja de golpe. Cerca de una quebrada o un cauce, aléjate de él ya, sin cruzarlo ni pasar por puentes.",
-      "en": "Examples include ground sliding or sinking, new or widening cracks in the ground or in any structure, trees, poles or walls starting to lean, a loud rumble near a watercourse, or water suddenly turning muddy, rising or falling. Near a ravine or a watercourse, move away from it now, without crossing it or using bridges."
+      "es": "Algunos ejemplos son suelo que se desliza o se hunde, grietas nuevas o que se ensanchan en el suelo o en cualquier construcción, árboles, postes o muros que empiezan a inclinarse, un estruendo cerca de un cauce o agua que se enturbia, sube o baja de golpe. Aléjate ya de toda quebrada o cauce, aunque esté seco, y no lo cruces a pie ni en vehículo, ni siquiera por un puente. Si en ese momento una autoridad te indica por dónde salir, sigue esa indicación.",
+      "en": "Examples include ground sliding or sinking, new or widening cracks in the ground or in any structure, trees, poles or walls starting to lean, a loud rumble near a watercourse, or water suddenly turning muddy, rising or falling. Move away now from any ravine or watercourse, even a dry one, and do not cross it on foot or in a vehicle, not even by a bridge. If at that moment the authorities tell you which way to leave, follow their directions."
     },
     {
       "kind": "agency",
       "selector": "#official-after",
-      "es": "Si no puedes salir, llama desde donde estás a Bomberos (132) o Carabineros (133). Tras ponerte a salvo, llama a Bomberos (132) o Carabineros (133) y avisa a la municipalidad. Regresa solo cuando lo autoricen las autoridades locales. Si no hay peligro inmediato, informa a la municipalidad de cualquier grieta o de árboles, postes o muros ya inclinados, aunque no sepas desde cuándo.",
-      "en": "If you cannot get out, call the fire service (132) or Carabineros (133) from where you are. Once safe, call the fire service (132) or Carabineros, Chile’s police (133), and notify the local municipality. Return only when local authorities say it is safe. If there is no immediate danger, report any cracks or leaning trees, poles or walls to the local municipality, even if you do not know how long they have been that way."
+      "es": "Si no puedes salir o alejarte, protégete primero en el lugar más seguro que alcances: ante un aluvión, lo más alto y firme que tengas cerca. Luego llama a Bomberos (132) o Carabineros (133) apenas puedas hacerlo sin ponerte en más peligro. Tras ponerte a salvo, llama a Bomberos (132) o Carabineros (133) y avisa a la municipalidad. Regresa solo cuando lo autoricen las autoridades locales. Si no hay peligro inmediato, informa a la municipalidad de cualquier grieta o de árboles, postes o muros ya inclinados, aunque no sepas desde cuándo.",
+      "en": "If you cannot get out or get away, first protect yourself in the safest place you can reach: in a mudslide, the highest and sturdiest place near you. Then call the fire service (132) or Carabineros, Chile’s police (133), as soon as you can do so without putting yourself in more danger. Once safe, call the fire service (132) or Carabineros (133) and notify the local municipality. Return only when local authorities say it is safe. If there is no immediate danger, report any cracks or leaning trees, poles or walls to the local municipality, even if you do not know how long they have been that way."
     },
     {
       "kind": "nearby",
@@ -88,8 +88,8 @@
       "kind": "whom-to-ask",
       "selector": "#near-ask",
       "anywhere": true,
-      "es": "Para saber qué se sabe de ese lugar, pregunta a SERNAGEOMIN (geología, minería y relaves). Para saber qué hacer y por dónde evacuar, a SENAPRED y a tu municipalidad. Esta página no reemplaza a ninguno.",
-      "en": "To learn what is known about that place, ask SERNAGEOMIN (geology, mining and tailings). For what to do and how to evacuate, ask SENAPRED and your municipality. This page replaces none of them."
+      "es": "Para saber qué se sabe de ese lugar, pregunta a SERNAGEOMIN (geología, minería y relaves). Para saber con tiempo qué hacer y por dónde evacuar, pregunta a SENAPRED y a tu municipalidad. Esta página no reemplaza a ninguno. Si hay peligro o dudas de tu seguridad, no esperes una respuesta: ponte a resguardo de inmediato.",
+      "en": "To learn what is known about that place, ask SERNAGEOMIN (geology, mining and tailings). To find out ahead of time what to do and how to evacuate, ask SENAPRED and your municipality. This page replaces none of them. If you are in danger or unsure whether you are safe, do not wait for an answer: get to safety immediately."
     },
     {
       "kind": "slow",
