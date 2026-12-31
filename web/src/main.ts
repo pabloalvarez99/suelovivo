@@ -62,6 +62,7 @@ function paint(): void {
     const value = t[node.dataset["t"] as keyof typeof t];
     if (typeof value === "string") node.textContent = value;
   }
+  document.querySelector<HTMLAnchorElement>("a[data-t=floodGuide]")!.href = t.floodGuideUrl;
   canvas.setAttribute("aria-label", t.map);
   el("view").setAttribute("aria-label", t.view);
   el("examples").setAttribute("aria-label", t.examples);

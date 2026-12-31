@@ -24,6 +24,9 @@ about.
   (`web/test/sentence.test.mjs`).
 - A 95 % margin comes with its condition, or says it is from a simulation
   (`web/test/margin.test.mjs`).
+- Every sentence that tells people what to do has its official source in
+  `docs/notice-sources.md`. Nothing asks them to call, tell or ask before they
+  are safe (`web/test/notices.test.mjs`).
 - The main warnings are written in `web/index.html`, so they can be read before
   the script arrives. Keep it so: no check looks at the page without script.
 

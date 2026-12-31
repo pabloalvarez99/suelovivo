@@ -114,29 +114,126 @@ test("nothing says to tell the municipality before getting to safety", () => {
   assert.deepEqual([...wrong], []);
 });
 
+/** Every text of the site in one language: both scripts, both pages as written, and the protected list. */
+function everything(lang) {
+  const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
+  const plain = (html) => html.replace(/<!--[\s\S]*?-->|<style>[\s\S]*?<\/style>/g, " ").replace(/<\/(p|h\d|li|td|th|button|a)>/g, "\n").replace(/<[^>]*>/g, " ");
+  const texts = [TEXT, HOW].flatMap((words) => Object.values(words[lang])).flat().filter((words) => typeof words === "string");
+  texts.push(...JSON.parse(read("protected-texts.json")).texts.map((text) => text[lang]));
+  for (const name of ["index.html", "how.html"]) {
+    const html = read(name);
+    const english = html.match(/<div id="warnings-en"[\s\S]*?<\/div>/)[0];
+    texts.push(...plain(lang === "en" ? english : html.replace(english, "")).split("\n"));
+  }
+  return texts.map((text) => text.replace(/\s+/g, " ").trim()).filter(Boolean);
+}
+const sentences = (text) => text.split(/(?<=[.?!])\s+/);
+
 // A route or a shelter that is right for one reader leads another onto a bridge or a cracked house.
 // The page only says to get away from a watercourse, and sends the rest to SENAPRED's guide.
-test("near a watercourse the notice only says to get away, and links the official guide", () => {
+test("near a watercourse the notice only says to get away, and links the official guide in each language", () => {
   const ends = {
-    es: "Cerca de una quebrada o un cauce, aléjate de él ya, sin cruzarlo ni pasar por puentes.",
-    en: "Near a ravine or a watercourse, move away from it now, without crossing it or using bridges.",
+    es: "Aléjate ya de toda quebrada o cauce, aunque esté seco, y no lo cruces a pie ni en vehículo, ni siquiera por un puente. Si en ese momento una autoridad te indica por dónde salir, sigue esa indicación.",
+    en: "Move away now from any ravine or watercourse, even a dry one, and do not cross it on foot or in a vehicle, not even by a bridge. If at that moment the authorities tell you which way to leave, follow their directions.",
   };
   const routes = { es: /punto de encuentro|costado|terreno alto|piso alto|techo/i, en: /meeting point|sideways|uphill|high.*ground|upper floor|roof/i };
   for (const lang of ["es", "en"]) {
     assert.ok(TEXT[lang].officialExamples.endsWith(ends[lang]), lang);
     assert.doesNotMatch(notice(TEXT[lang]), routes[lang]);
+    assert.equal(HOW[lang].floodGuideUrl, TEXT[lang].floodGuideUrl, lang);
   }
+  assert.notEqual(TEXT.es.floodGuideUrl, TEXT.en.floodGuideUrl);
   for (const name of ["index.html", "how.html"]) {
     const html = readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
-    assert.equal(html.split('href="https://senapred.cl/aluviones/"').length - 1, 2, `${name}: the guide, in both languages`);
+    for (const lang of ["es", "en"]) {
+      const link = html.split(`href="${TEXT[lang].floodGuideUrl}"`);
+      assert.equal(link.length - 1, 1, `${name}: the guide in ${lang}`);
+      assert.match(link[1], new RegExp(`^[^>]*>${TEXT[lang].floodGuide.replace(/[()]/g, "\\$&")}</a>`), name);
+    }
   }
 });
 
-// "Once safe, call" read alone makes someone who cannot get out wait to ask for rescue.
-test("whoever cannot get out calls from where they are, before anything about once safe", () => {
-  const says = {
-    es: "Si no puedes salir, llama desde donde estás a Bomberos (132) o Carabineros (133).",
-    en: "If you cannot get out, call the fire service (132) or Carabineros (133) from where you are.",
+// "Without using bridges" also closes the bridge over a road by which the fire service is leading people out.
+test("a bridge is only ruled out for crossing the watercourse, and whoever directs the way out comes first", () => {
+  const rules = {
+    es: { bridge: /puente/i, crossing: /cauce.* no lo cruces .*ni siquiera por un puente\.$/, then: /^Si en ese momento una autoridad te indica por dónde salir, sigue esa indicación\.$/ },
+    en: { bridge: /bridge/i, crossing: /watercourse.* do not cross it .*not even by a bridge\.$/, then: /^If at that moment the authorities tell you which way to leave, follow their directions\.$/ },
   };
-  for (const lang of ["es", "en"]) assert.ok(TEXT[lang].officialAfter.startsWith(says[lang]), `${lang}: ${TEXT[lang].officialAfter}`);
+  for (const lang of ["es", "en"]) {
+    const { bridge, crossing, then } = rules[lang];
+    const wrong = [];
+    let seen = 0;
+    for (const text of everything(lang)) {
+      const said = sentences(text);
+      said.forEach((sentence, i) => {
+        if (!bridge.test(sentence)) return;
+        seen++;
+        if (!crossing.test(sentence) || !then.test(said[i + 1] ?? "")) wrong.push(text);
+      });
+    }
+    assert.ok(seen >= 5, `${lang}: only ${seen} sentences on bridges seen`);
+    assert.deepEqual(wrong, []);
+  }
+});
+
+// A call, or a place to make it from, must not hold back someone who still has a stair to climb.
+test("whoever cannot get out protects themselves first and then calls, and no text says where to call from", () => {
+  const rules = {
+    es: {
+      first: "Si no puedes salir o alejarte, protégete primero en el lugar más seguro que alcances: ante un aluvión, lo más alto y firme que tengas cerca.",
+      calls: /\(13[23]\)/, waits: /^(Luego llama a .* apenas puedas hacerlo sin ponerte en más peligro\.$|Tras ponerte a salvo, )/,
+      stay: /desde (donde|el lugar)|donde est[áé]s|quédate|no te muevas/i,
+    },
+    en: {
+      first: "If you cannot get out or get away, first protect yourself in the safest place you can reach: in a mudslide, the highest and sturdiest place near you.",
+      calls: /\(13[23]\)/, waits: /^(Then call .* as soon as you can do so without putting yourself in more danger\.$|Once safe, )/,
+      stay: /from where|where you are|\bstay\b|do not move/i,
+    },
+  };
+  for (const lang of ["es", "en"]) {
+    const { first, calls, waits, stay } = rules[lang];
+    const wrong = [];
+    let seen = 0;
+    for (const text of everything(lang)) {
+      if (stay.test(text)) wrong.push(`holds the reader: ${text}`);
+      const said = sentences(text);
+      said.forEach((sentence, i) => {
+        if (!calls.test(sentence)) return;
+        seen++;
+        if (!waits.test(sentence)) wrong.push(`calls too soon: ${sentence}`);
+        // "Then" needs what comes before it.
+        if (/^(Luego|Then)/.test(sentence) && said[i - 1] !== first) wrong.push(`what comes first is missing: ${sentence}`);
+      });
+    }
+    assert.ok(seen >= 10, `${lang}: only ${seen} sentences with a number seen`);
+    assert.ok(TEXT[lang].officialAfter.startsWith(first), lang);
+    assert.deepEqual(wrong, []);
+  }
+});
+
+// Asking which way to evacuate is for before: read in an emergency, it is a wait for an answer.
+test("whoever is sent to ask how to evacuate is told not to wait for the answer in danger", () => {
+  const rules = {
+    es: { asks: /evacuar/, ahead: /^Para saber con tiempo /, ends: "Si hay peligro o dudas de tu seguridad, no esperes una respuesta: ponte a resguardo de inmediato." },
+    en: { asks: /evacuate/, ahead: /^To find out ahead of time /, ends: "If you are in danger or unsure whether you are safe, do not wait for an answer: get to safety immediately." },
+  };
+  for (const lang of ["es", "en"]) {
+    const { asks, ahead, ends } = rules[lang];
+    const found = everything(lang).filter((text) => asks.test(text));
+    assert.ok(found.length >= 3, `${lang}: only ${found.length} texts on evacuating seen`);
+    for (const text of found) {
+      assert.match(sentences(text).find((sentence) => asks.test(sentence)), ahead);
+      assert.ok(text.endsWith(ends), text);
+    }
+  }
+});
+
+// Whoever edits the notice must be able to check it, and whoever reviews it to open what it rests on.
+test("every sentence of the notice has its official source written down", () => {
+  const sources = readFileSync(new URL("../../docs/notice-sources.md", import.meta.url), "utf8");
+  const missing = [];
+  for (const key of [...PARTS, "nearAsk"]) {
+    for (const lang of ["es", "en"]) for (const sentence of sentences(TEXT[lang][key])) if (!sources.includes(sentence)) missing.push(`${lang}: ${sentence}`);
+  }
+  assert.deepEqual(missing, []);
 });

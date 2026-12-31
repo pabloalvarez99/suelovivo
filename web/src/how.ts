@@ -47,6 +47,7 @@ function paint(): void {
     const value = words[node.dataset["t"] as keyof typeof words];
     if (typeof value === "string") node.textContent = value;
   }
+  document.querySelector<HTMLAnchorElement>("a[data-t=floodGuide]")!.href = words.floodGuideUrl;
   document.querySelector<HTMLAnchorElement>("a[data-t=back]")!.href = `./?lang=${lang}`;
   clock.setAttribute("aria-label", words.clock);
   el("moving").hidden = !moving;
