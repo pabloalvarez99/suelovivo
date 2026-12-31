@@ -7,10 +7,14 @@
 //! phase given for it is more than half a cycle from the truth, after removing
 //! the whole cycles of the component that covers the still ground.
 
+use share::percent;
 use std::f64::consts::{PI, TAU};
 use suelovivo_interferometry::{GeometryMap, interferogram, resample_secondary};
 use suelovivo_synth::{Atmosphere, Deformation, Scene};
 use suelovivo_types::Raster;
+
+#[path = "common/share.rs"]
+mod share;
 
 const LOOKS: (usize, usize) = (4, 16);
 /// Radius of the bowl, m, as `synth` takes it.
@@ -142,17 +146,16 @@ fn main() {
             for seed in 1..=seeds {
                 run(seed, sink, coherence, &mut c);
             }
-            let percent = |a: usize, b: usize| 100.0 * a as f64 / b.max(1) as f64;
             println!(
-                "| {:.0} | {coherence} | {:.1} % | {:.3} % | {}/{} | {:.1} % | {:.3} % | {:.1} % |",
+                "| {:.0} | {coherence} | {} | {} | {}/{} | {} | {} | {} |",
                 sink * 100.0,
-                percent(c.kept, c.points),
-                percent(c.wrong, c.kept),
+                percent(c.kept, c.points, 1),
+                percent(c.wrong, c.kept, 3),
                 c.scenes_with_errors,
                 c.scenes,
-                percent(c.bowl_kept, c.bowl),
-                percent(c.bowl_wrong, c.bowl_kept),
-                percent(c.wrapped_wrong, c.bowl),
+                percent(c.bowl_kept, c.bowl, 1),
+                percent(c.bowl_wrong, c.bowl_kept, 3),
+                percent(c.wrapped_wrong, c.bowl, 1),
             );
         }
     }

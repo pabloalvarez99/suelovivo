@@ -352,8 +352,11 @@ pub fn run(
         let image = out.join(format!("illapel-{direction}.png"));
         png::write(&image, width, height, &rgb)?;
         let data = coherence.iter().filter(|c| c.is_finite()).count();
+        if data == 0 {
+            return Err(format!("{direction}: no pixel has data").into());
+        }
         let good = coherence.iter().filter(|&&c| c >= COHERENT).count();
-        let coherent = good as f64 / data.max(1) as f64;
+        let coherent = good as f64 / data as f64;
 
         let mut text = String::new();
         let _ = write!(
