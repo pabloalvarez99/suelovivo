@@ -100,8 +100,7 @@ function paint(): void {
   el("key").textContent = key.text;
   document.querySelector<HTMLElement>("#legend .bar")!.hidden = !key.bar;
   el("faint-key").hidden = !key.faint;
-  // What the dotted points read when tapped, at the widest margin of the map.
-  if (key.faint) el("faint-text").textContent = (isSeries ? t.stillRate : t.still)(number(lang, Math.ceil(marginMm)));
+  el("faint-text").textContent = isSeries ? t.faintTrend : t.faint;
   el("key-order").hidden = isSeries || mode !== "rings" || !key.bar;
   el("when").textContent = manifest.dates.length
     ? manifest.dates.map((d) => `${d.slice(0, 16).replace("T", " ")} UTC`).join(" → ")

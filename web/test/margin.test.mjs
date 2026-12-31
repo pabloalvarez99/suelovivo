@@ -4,11 +4,14 @@ import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("../src/text.ts", import.meta.url), "utf8");
 
-test("the yearly margin never quotes 95 without saying that seasons break it", () => {
+test("the yearly margin is only quoted with the condition it was tested under", () => {
   const notes = [...source.matchAll(/^ {2}rateMarginNote: "(.*)",$/gm)].map((m) => m[1]);
   assert.equal(notes.length, 2);
-  assert.match(notes[0], /95 de cada 100.*Vale solo si el suelo no sube y baja con las estaciones; si lo hace, puede fallar casi siempre/);
-  assert.match(notes[1], /95 times in 100.*only holds if the ground does not rise and fall with the seasons; if it does, it can fail almost always/);
+  assert.match(notes[0], /solo en simulación.*al menos 92 de cada 100 veces si el suelo sube y baja suavemente una vez al año \(una onda sinusoidal\)\. Con otro vaivén, aunque se repita igual cada año, en un ensayo bajó a 74 de cada 100/);
+  assert.match(notes[1], /only been tested in simulation.*at least 92 times in 100 if the ground rises and falls smoothly once a year \(a sine wave\)\. With another swing, even one that repeats the same every year, one trial gave 74 in 100/);
+  const seasons = [...source.matchAll(/^ {2}season: "(.*)",$/gm)].map((m) => m[1]);
+  assert.match(seasons[0], /al menos 92 de cada 100 veces en simulaciones .*una onda sinusoidal\).*bajó a 74 de cada 100/);
+  assert.match(seasons[1], /at least 92 times in 100 in simulations .*a sine wave\).*one trial gave 74 in 100/);
 });
 
 const rust = (path) => readFileSync(new URL(`../../crates/timeseries/${path}`, import.meta.url), "utf8");
@@ -26,7 +29,7 @@ test("the note on slow sinking quotes no figure of the simulation", () => {
 
 test("every other 95 on the page says it comes from a simulation", () => {
   const lines = source.split("\n").filter((line) => /\b95\b/.test(line));
-  assert.equal(lines.length, 6);
+  assert.equal(lines.length, 4);
   for (const line of lines) assert.match(line, /simula/i, line.slice(0, 60));
 });
 
@@ -45,4 +48,16 @@ test("the 95 of how it was made names the two dates, not the yearly rate", () =>
 test("the 74 in 100 is the lowest the seasonal trials gave, not a rounder number", () => {
   const trials = readFileSync(new URL("../../docs/seasonal-fit.md", import.meta.url), "utf8");
   assert.match(trials, /With a half-year harmonic of 30 % and 12 months it was 74\.4 %/);
+});
+
+test("a yearly rate that does not stand denies a trend, never a movement", () => {
+  const said = [...source.matchAll(/^ {2}(stillRate|faintTrend|noTrendStands): (.*)$/gm)].map((m) => m[2]);
+  assert.equal(said.length, 6);
+  for (const text of said) {
+    assert.match(text, /tendencia anual|yearly trend/);
+    assert.match(text, /puede haberse movido durante el año|may have moved during the year/);
+    // The curve can hide a jump too: nobody is sent to it without being told.
+    if (/curva|curve/.test(text)) assert.match(text, /salto brusco puede no verse en ella|sudden jump may not show there/);
+    assert.doesNotMatch(text, /no se distingue movimiento|[Nn]o movement/);
+  }
 });

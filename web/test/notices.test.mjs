@@ -11,8 +11,9 @@ const NOTICES = {
   still: { es: /no significa que (el suelo )?esté quieto/i, en: /does not mean the ground is still/i },
   simulation: { es: /probado solo en simulación: con imágenes reales será peor/i, en: /only tested in simulation: with real images it will be worse/i },
   slant: { es: /en diagonal/i, en: /slant/i },
+  notHeight: { es: /Es en diagonal: no es cuánto subió ni cuánto se hundió el suelo\./, en: /That is along a slanted line: not how far the ground rose or sank\./ },
   atLeast: { es: /al menos ±/i, en: /at least ±/i },
-  cracks: { es: /grietas nuevas, créele a las grietas y no a este mapa/i, en: /new cracks, believe the cracks, not this map/i },
+  cracks: { es: /grietas nuevas o que se ensanchan, créeles a las grietas y no a este mapa/i, en: /new or widening cracks, believe the cracks, not this map/i },
 };
 
 /** Fails naming every state and the notice it lacks. */
@@ -36,9 +37,8 @@ test("every state of the legend keeps its notices", () => {
         const key = legend(lang, manifest, painted, isSeries, range, margin);
         // The rings are the phase itself: they are drawn whether or not anything exceeds its margin.
         const colours = state === "something stands" || (view === "rings" && state === "nothing stands");
-        // Only the rate's colours are a method tested in simulation.
-        const needs = [colours ? "slant" : "still", ...(isSeries && colours && painted ? ["simulation"] : [])];
-        states.push([`${view} legend, ${state}`, lang, key.text, needs]);
+        const needs = [colours ? "slant" : "still", ...(isSeries ? ["simulation"] : [])];
+        states.push([`${view} legend, ${state}`, lang, `${key.text} ${key.faint ? TEXT[lang][isSeries ? "faintTrend" : "faint"] : ""}`, needs]);
       }
     }
   }
@@ -46,18 +46,19 @@ test("every state of the legend keeps its notices", () => {
 });
 
 test("every state of the comparison between dates keeps its notices", () => {
-  // Each direction keeps its notices: ground coming closer can be a sudden sinking.
   const cases = {
-    "margin zero": [[0, 0, 40], [0, 0, 0], 1, []],
-    "nothing exceeds": [[0, 0, 2], [0, 1.6, 1.6], 1, ["still"]],
-    "coming closer": [[0, 0, 40], [0, 1.6, 1.6], 1, ["cracks", "atLeast"]],
-    "moving away": [[0, 0, 40], [0, 1.6, 1.6], -1, ["atLeast"]],
+    "margin zero": [[0, 0, 40], [0, 0, 0], ["still", "cracks"]],
+    "nothing exceeds": [[0, 0, 2], [0, 1.6, 1.6], ["still", "cracks", "notHeight", "atLeast"]],
+    "something exceeds": [[0, 0, 40], [0, 1.6, 1.6], ["cracks", "notHeight", "atLeast"]],
   };
   const states = [];
   for (const lang of ["es", "en"]) {
-    for (const [state, [series, floor, sign, needs]] of Object.entries(cases)) {
-      const said = compare(lang, [0, 12, 24], series.map((v) => sign * v), floor, 0, 2);
-      states.push([`comparison, ${state}`, lang, said, needs]);
+    for (const [state, [series, floor, needs]] of Object.entries(cases)) {
+      // Both directions: neither may drop a notice.
+      for (const sign of [1, -1]) {
+        const said = compare(lang, [0, 12, 24], series.map((v) => sign * v), floor, 0, 2);
+        states.push([`comparison, ${state}`, lang, said, needs]);
+      }
     }
   }
   check(states);
@@ -129,10 +130,15 @@ function everything(lang) {
 const sentences = (text) => text.split(/(?<=[.?!])\s+/);
 
 // A route or a shelter that is right for one reader leads another onto a bridge or a cracked house.
-// The notice names none, and sends the rest to SENAPRED's guide.
-test("the notice names no route, and links the official guide in each language", () => {
-  const routes = { es: /punto de encuentro|costado|terreno alto|piso alto|techo|puente/i, en: /meeting point|sideways|uphill|high.*ground|upper floor|roof|bridge/i };
+// The page only says to get away from a watercourse, and sends the rest to SENAPRED's guide.
+test("near a watercourse the notice only says to get away, and links the official guide in each language", () => {
+  const ends = {
+    es: "Aléjate ya de toda quebrada o cauce, aunque esté seco, y no lo cruces a pie ni en vehículo, ni siquiera por un puente. Si en ese momento una autoridad te indica por dónde salir, sigue esa indicación.",
+    en: "Move away now from any ravine or watercourse, even a dry one, and do not cross it on foot or in a vehicle, not even by a bridge. If at that moment the authorities tell you which way to leave, follow their directions.",
+  };
+  const routes = { es: /punto de encuentro|costado|terreno alto|piso alto|techo/i, en: /meeting point|sideways|uphill|high.*ground|upper floor|roof/i };
   for (const lang of ["es", "en"]) {
+    assert.ok(TEXT[lang].officialExamples.endsWith(ends[lang]), lang);
     assert.doesNotMatch(notice(TEXT[lang]), routes[lang]);
     assert.equal(HOW[lang].floodGuideUrl, TEXT[lang].floodGuideUrl, lang);
   }
@@ -144,6 +150,29 @@ test("the notice names no route, and links the official guide in each language",
       assert.equal(link.length - 1, 1, `${name}: the guide in ${lang}`);
       assert.match(link[1], new RegExp(`^[^>]*>${TEXT[lang].floodGuide.replace(/[()]/g, "\\$&")}</a>`), name);
     }
+  }
+});
+
+// "Without using bridges" also closes the bridge over a road by which the fire service is leading people out.
+test("a bridge is only ruled out for crossing the watercourse, and whoever directs the way out comes first", () => {
+  const rules = {
+    es: { bridge: /puente/i, crossing: /cauce.* no lo cruces .*ni siquiera por un puente\.$/, then: /^Si en ese momento una autoridad te indica por dónde salir, sigue esa indicación\.$/ },
+    en: { bridge: /bridge/i, crossing: /watercourse.* do not cross it .*not even by a bridge\.$/, then: /^If at that moment the authorities tell you which way to leave, follow their directions\.$/ },
+  };
+  for (const lang of ["es", "en"]) {
+    const { bridge, crossing, then } = rules[lang];
+    const wrong = [];
+    let seen = 0;
+    for (const text of everything(lang)) {
+      const said = sentences(text);
+      said.forEach((sentence, i) => {
+        if (!bridge.test(sentence)) return;
+        seen++;
+        if (!crossing.test(sentence) || !then.test(said[i + 1] ?? "")) wrong.push(text);
+      });
+    }
+    assert.ok(seen >= 5, `${lang}: only ${seen} sentences on bridges seen`);
+    assert.deepEqual(wrong, []);
   }
 });
 

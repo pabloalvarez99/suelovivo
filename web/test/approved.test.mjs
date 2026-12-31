@@ -15,7 +15,8 @@ const manifest = { version: 2, days: [0, 90, 180, 270, 360], layers: {}, wavelen
 /** What the code says, for the sentences that are never written in a page. */
 const BUILT = {
   S8: () => [readingText("es", manifest, { height: NaN, coherence: 0.9 })],
-  S10: () => [legend("es", manifest, true, false, 0, 6).text, legend("es", manifest, true, true, 0, 6).text],
+  // A series speaks of a yearly trend instead, so this is the map of two dates.
+  S10: () => [legend("es", manifest, true, false, 0, 6).text],
 };
 
 test("the list of sentences is whole", () => {

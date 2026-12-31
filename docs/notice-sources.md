@@ -33,6 +33,18 @@ D: «mantén la calma, ponte a resguardo y, si puedes, avisa a tu comunidad». S
 
 S: «Árboles, postes del tendido eléctrico, muros o pircas que comienzan a inclinarse»; «ensanchamiento de fracturas en laderas, caminos, pavimentos y en los cimientos de viviendas»; «Ruidos sordos similares a un tren o trueno distante; aguas de esteros o quebradas que se vuelven repentinamente turbias o aumentos/disminuciones bruscas de caudal». A lists the same signs of the water and the noise.
 
+## Away from the watercourse
+
+- Aléjate ya de toda quebrada o cauce, aunque esté seco, y no lo cruces a pie ni en vehículo, ni siquiera por un puente.
+- Move away now from any ravine or watercourse, even a dry one, and do not cross it on foot or in a vehicle, not even by a bridge.
+
+A: «aléjate del curso de ríos, esteros y quebradas»; «no te ubiques en quebradas [...] ni en obras como puentes o badenes». M: «aléjate de los cursos de ríos, esteros y quebradas, aunque en ese momento estén secos». S: «¡Jamás intentes cruzar un aluvión! Ni a pie ni en vehículo». P, page 24: «Por regla general se debe evitar la evacuación por puentes cuando se trata de este tipo de amenazas»; page 19: a way that crosses a watercourse or ravine turns «al río y a los puentes existentes, en puntos de alto peligro». So only the bridge over the watercourse is ruled out, not one over a road.
+
+- Si en ese momento una autoridad te indica por dónde salir, sigue esa indicación.
+- If at that moment the authorities tell you which way to leave, follow their directions.
+
+S: «Sigue las instrucciones de evacuación emitidas por SENAPRED y las autoridades locales». M: «Siempre sigue con atención las recomendaciones de autoridades». P says "as a general rule": whoever directs the way out sees what this page cannot. «En ese momento» leaves out a sign or a plan from before.
+
 ## Who cannot get away
 
 - Si no puedes salir o alejarte, protégete primero en el lugar más seguro que alcances: ante un aluvión, lo más alto y firme que tengas cerca.
@@ -77,6 +89,6 @@ A: «infórmate sobre el plan de emergencia del municipio respectivo» (the leaf
 
 ## Where the sources differ
 
-- **Up or sideways.** S says «Evacúa hacia zonas altas y laterales» and M «hazlo en forma horizontal [...] sin subir o bajar una montaña». The notice names no route, and height is only for whoever cannot get away.
+- **Up or sideways.** S says «Evacúa hacia zonas altas y laterales» and M «hazlo en forma horizontal [...] sin subir o bajar una montaña». The notice only says to get away, and height is only for whoever cannot.
 - **Any roof or a firm one.** A names roofs and houses, M asks for reinforced concrete and warns «tu vivienda puede no ser un lugar seguro». The notice asks for both, high and sturdy, and names no roof.
 - **The meeting point.** A sends people there; P warns of ways to it that cross a watercourse. The notice names none and links A.
