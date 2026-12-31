@@ -540,7 +540,7 @@ for (const [screen, size] of Object.entries(screens)) {
   test(`without JavaScript the warnings and official links can be read: ${screen}`, async () => {
     const page = await open({ ...size, script: false });
     const wrong = [];
-    for (const { selector, kind, es, en } of guarded.texts.filter((t) => !["example-first", "agency", "slow", "wait-limits", "sudden-example"].includes(t.kind))) {
+    for (const { selector, kind, es, en } of guarded.texts.filter((t) => t.kind !== "example-first")) {
       const found = await page.run(problem(selector, true));
       if (found) wrong.push(`${kind} ${found}`);
       assert.ok(es && en);

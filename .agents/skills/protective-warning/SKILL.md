@@ -28,7 +28,8 @@ about.
   `docs/notice-sources.md`. Nothing asks them to call, tell or ask before they
   are safe (`web/test/notices.test.mjs`).
 - The main warnings are written in `web/index.html`, so they can be read before
-  the script arrives. Keep it so: no check looks at the page without script.
+  the script arrives. Keep it so: `web/test/static.test.mjs` holds them to the
+  page's texts and `web/test/browser/page.test.mjs` looks at the page without script.
 
 ## Also
 
