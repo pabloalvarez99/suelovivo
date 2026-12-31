@@ -14,15 +14,27 @@ const uniform = (a, b) => {
 };
 /** What a layer of 0.1 steps keeps of a value, as scene::encode does. */
 const stored = (v) => Math.round(Math.fround(v) / 0.1) * 0.1;
-/** A margin is rounded up instead, and one that is not above zero is missing. */
-const storedMargin = (v) => (v > 0 ? Math.max(Math.ceil(Math.fround(v) / 0.1 - 1e-4), 1) * 0.1 : NaN);
+/** A margin never comes back narrower, and one that is not above zero is missing. */
+const storedMargin = (v) => {
+  if (!(v > 0)) return NaN;
+  const down = Math.max(Math.floor(Math.fround(v) / 0.1), 1);
+  return (Math.fround(down * 0.1) >= Math.fround(v) ? down : down + 1) * 0.1;
+};
 
-const series = { version: 2, layers: {}, wavelength_m: 0.055 };
+const series = { version: 2, days: [0, 180, 360], layers: {}, wavelength_m: 0.055 };
 const pair = { version: 1, layers: { los: {} }, wavelength_m: 0.055 };
-const reading = (over) => ({ height: 500, coherence: 0.8, los: NaN, sigma: NaN, velocity: NaN, ci95: NaN, ...over });
+const reading = (over) => ({ height: 500, coherence: 0.8, los: NaN, sigma: NaN, velocity: NaN, ci95: NaN, series: [0, 1, 2], ...over });
 const MOVED = { es: /se acerc|se alej/, en: /mm (per year )?(closer|away)/ };
 /** The movement and the margin a sentence prints. */
 const printed = (said) => said.match(/([\d.,]+) mm.*?±([\d.,]+) mm/).slice(1).map((n) => Number(n.replace(/[.,]/g, "")));
+
+test("a margin a hair above a stored value is kept wider, not narrower", () => {
+  // Read back as 5, it let 5.5 mm a year be said as 6 with ±5.
+  assert.ok(storedMargin(5.000005) > 5);
+  assert.equal(storedMargin(5), 5);
+  const said = readingText("es", series, reading({ velocity: 5.5, ci95: storedMargin(5.000005) }));
+  assert.ok(!MOVED.es.test(said), said);
+});
 
 test("no data is never said as still or moving", () => {
   for (const lang of ["es", "en"]) {

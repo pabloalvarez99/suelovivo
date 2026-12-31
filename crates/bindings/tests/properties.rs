@@ -101,12 +101,24 @@ proptest! {
             let back = decode(layer, &encode(layer, &[v]), 0);
             if v > 0.0 {
                 let back = back.expect("a margin above zero never becomes missing");
-                let over = back - f64::from(v);
                 prop_assert!(back > 0.0, "{} turned {} into {}", layer.name(), v, back);
-                prop_assert!(over >= -1e-4 * layer.scale() - 1e-9 && over <= layer.scale() + 1e-9, "{} {} {}", layer.name(), v, back);
+                prop_assert!(back as f32 >= v, "{} narrowed {} to {}", layer.name(), v, back);
+                prop_assert!(back - f64::from(v) <= layer.scale() + 1e-9, "{} {} {}", layer.name(), v, back);
             } else {
                 prop_assert_eq!(back, None, "{} {}", layer.name(), v);
             }
+        }
+    }
+
+    /// The same where a rounding could hide: beside each stored value.
+    #[test]
+    fn a_margin_beside_a_stored_value_comes_back_never_narrower(
+        q in prop_oneof![1u16..1000, 1u16..65534], ulps in -3i32..=3,
+    ) {
+        for layer in [Layer::Sigma, Layer::VelocityCi95] {
+            let v = f32::from_bits(((f64::from(q) * layer.scale()) as f32).to_bits().wrapping_add_signed(ulps));
+            let back = decode(layer, &encode(layer, &[v]), 0).expect("it fits");
+            prop_assert!(back as f32 >= v, "{} narrowed {} to {}", layer.name(), v, back);
         }
     }
 

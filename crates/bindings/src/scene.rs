@@ -93,6 +93,17 @@ impl Dtype {
     }
 }
 
+/// Steps that hold a margin: the fewest that read back, in `f32`, no narrower
+/// than `v`. This is the one place that rounds a margin to be stored.
+fn margin_steps(v: f32, scale: f64) -> f64 {
+    let down = (f64::from(v) / scale).floor().max(1.0);
+    if (down * scale) as f32 >= v {
+        down
+    } else {
+        down + 1.0
+    }
+}
+
 /// Quantizes physical values. Non-finite values become "no data"; values out
 /// of range saturate, never reaching the "no data" code.
 pub fn encode(layer: Layer, values: &[f32]) -> Vec<u8> {
@@ -101,12 +112,10 @@ pub fn encode(layer: Layer, values: &[f32]) -> Vec<u8> {
     for &v in values {
         // A margin is never rounded down, and a margin of zero is no data.
         let margin = matches!(layer, Layer::Sigma | Layer::VelocityCi95);
-        let steps = f64::from(v) / scale;
         let q = if margin {
-            // Less what `f32` adds to a value that is a whole number of steps.
-            (steps - 1e-4).ceil().max(1.0)
+            margin_steps(v, scale)
         } else {
-            steps.round()
+            (f64::from(v) / scale).round()
         };
         let missing = !v.is_finite() || (margin && v <= 0.0);
         match layer.dtype() {
@@ -442,7 +451,7 @@ mod tests {
                 let got = decode(layer, &bytes, i).unwrap();
                 let off = got - f64::from(v);
                 if margin {
-                    assert!(off > -1e-4 * layer.scale() && off <= layer.scale() + 1e-7);
+                    assert!(got as f32 >= v && off <= layer.scale() + 1e-7);
                 } else {
                     assert!(off.abs() <= layer.scale() * 0.5 + 1e-7);
                 }
@@ -463,6 +472,32 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Every margin a layer can hold and its two neighbours in `f32`. Between
+    /// them the code does not change, so this covers every margin that fits.
+    #[test]
+    fn no_stored_margin_is_narrower_than_the_one_given() {
+        for layer in [Layer::Sigma, Layer::VelocityCi95] {
+            let exact: Vec<f32> = (1..u16::MAX)
+                .map(|q| (f64::from(q) * layer.scale()) as f32)
+                .collect();
+            let read = |values: &[f32]| -> Vec<f32> {
+                let bytes = encode(layer, values);
+                let back = |i| decode(layer, &bytes, i).expect("it fits") as f32;
+                (0..values.len()).map(back).collect()
+            };
+            // What is a whole number of steps already comes back the same.
+            assert_eq!(read(&exact), exact);
+            let below: Vec<f32> = exact.iter().map(|v| v.next_down()).collect();
+            assert_eq!(read(&below), exact);
+            let above: Vec<f32> = exact.iter().map(|v| v.next_up()).collect();
+            let last = above.len() - 1;
+            assert_eq!(read(&above[..last]), exact[1..]);
+        }
+        // Printed as 5, it let a rate of 5.5 mm a year be said.
+        let bytes = encode(Layer::VelocityCi95, &[5.000_005]);
+        assert!(decode(Layer::VelocityCi95, &bytes, 0).unwrap() > 5.0);
     }
 
     #[test]
