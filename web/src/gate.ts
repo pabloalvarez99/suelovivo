@@ -32,15 +32,22 @@ export function whole(v: unknown, least: number, most: number): boolean {
 /** A finite number above zero: not text, nothing or `NaN`. */
 const positive = (v: unknown) => Number.isFinite(v) && (v as number) > 0;
 
-/** Why the scene must not be shown, or `null` if it may. */
-export function refusal(m: Manifest): string | null {
+/** A JSON object: not `null`, a list or a bare value. */
+const object = (v: unknown): v is object => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Why the scene must not be shown, or `null` if it may. Takes any JSON and never throws. */
+export function refusal(json: unknown): string | null {
+  // The shape first: everything below reads inside these.
+  if (!object(json)) return "the scene is not an object";
+  const m = json as Manifest;
   if (m.version !== 1 && m.version !== 2) return "unknown scene version";
   if (m.kind !== "synthetic" && m.kind !== "observed") return "unknown kind of scene";
+  if (!object(m.layers) || !Object.values(m.layers).every(object)) return "the layers of the scene are not objects";
   if (m.kind === "observed") {
     // PLAN: nothing observed is published without GPS validation and a geologist.
     if (m.validation !== "gps+geologist") return "observed scene without full validation";
     if (!m.layers.los) return "observed scene without displacement and margin";
-    if (m.dates.length !== 2 || !m.attribution.length) return "observed scene without dates or source";
+    if (!Array.isArray(m.dates) || m.dates.length !== 2 || !Array.isArray(m.attribution) || !m.attribution.length) return "observed scene without dates or source";
   }
   const needed =
     m.version === 1
@@ -58,16 +65,15 @@ export function refusal(m: Manifest): string | null {
     if (m.kind !== "synthetic") return "observed series are not supported yet";
     if (m.component !== "los") return "unknown direction of movement";
     const { days, sigma_date: floor, series } = m;
-    if (!days || !whole(days.length, 3, MAX_DATES) || !days.every((d, i) => Number.isFinite(d) && (i === 0 || d > days[i - 1]!))) {
+    if (!Array.isArray(days) || !whole(days.length, 3, MAX_DATES) || !days.every((d, i) => Number.isFinite(d) && (i === 0 || d > days[i - 1]!))) {
       return "a series needs three or more increasing dates";
     }
     // Only the first date is exact, being zero by definition: same as `dated` in the Rust crate.
-    if (!floor || floor.length !== days.length || !floor.every((s, i) => Number.isFinite(s) && (i === 0 ? s >= 0 : s > 0))) {
+    if (!Array.isArray(floor) || floor.length !== days.length || !floor.every((s, i) => Number.isFinite(s) && (i === 0 ? s >= 0 : s > 0))) {
       return "every date needs its margin";
     }
-    if (!series || series.dtype !== "i16" || series.scale !== 0.1 || !whole(series.tile, 1, MAX_SIDE)) {
-      return "the series is not encoded as this viewer reads it";
-    }
+    if (!series || series.dtype !== "i16" || series.scale !== 0.1) return "the series is not encoded as this viewer reads it";
+    if (!whole(series.tile, 1, MAX_SIDE)) return `series.tile is not a whole number from 1 to ${MAX_SIDE}`;
   }
   if (!m.layers.los !== !m.layers.sigma) return "displacement and its margin go together";
   const r = m.reference;
@@ -76,7 +82,8 @@ export function refusal(m: Manifest): string | null {
     return "displacement needs a reference area inside the map";
   }
   for (const [name, layer] of Object.entries(m.layers)) {
-    const expected = ENCODING[name as keyof typeof ENCODING] as (typeof ENCODING)[keyof typeof ENCODING] | undefined;
+    // Not `ENCODING[name]` alone: "constructor" would find something there.
+    const expected = Object.hasOwn(ENCODING, name) ? ENCODING[name as keyof typeof ENCODING] : undefined;
     if (!expected) return `unknown layer ${name}`;
     const [dtype, scale] = expected;
     if (layer.dtype !== dtype || layer.scale !== scale || layer.offset !== 0 || layer.file !== `${name}.${dtype}`) {

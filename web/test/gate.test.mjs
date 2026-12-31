@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { between, curve } from "../src/curve.ts";
 import { refusal } from "../src/gate.ts";
+import { openScene } from "../src/open.ts";
 
 const data = new URL("../public/data/", import.meta.url);
 const published = readdirSync(data).map((name) => JSON.parse(readFileSync(new URL(`${name}/scene.json`, data))));
@@ -97,8 +98,9 @@ const shown = (values, scene) => values.filter((v) => refusal(scene(v)) === null
 test("a tile side that is not a whole number refuses the series whole", () => {
   const s = series();
   const scene = (tile) => ({ ...s, series: { ...s.series, tile } });
-  assert.equal(refusal(scene(1.25)), "the series is not encoded as this viewer reads it");
-  assert.deepEqual(shown([...NOT_NUMBERS, 1.25, 64.5, 0, -64, 4097], scene), []);
+  for (const tile of [...NOT_NUMBERS, 1.25, 64.5, 0, -64, 4097]) {
+    assert.equal(refusal(scene(tile)), "series.tile is not a whole number from 1 to 4096", String(tile));
+  }
   assert.deepEqual([1, 64, 4096].map((v) => refusal(scene(v))), [null, null, null]);
 });
 
@@ -143,4 +145,80 @@ test("a pair carries no series, whose tiles would be read unchecked", () => {
   for (const extra of [{ days }, { sigma_date }, { series: { ...tiles, tile: 1.25 } }]) {
     assert.notEqual(refusal({ ...good, ...extra }), null, Object.keys(extra).join());
   }
+});
+
+test("dates and margins that are not lists are refused with their reason", () => {
+  const s = series();
+  for (const value of ["12345678", 8, {}, { length: 31 }, null]) {
+    assert.equal(refusal({ ...s, days: value }), "a series needs three or more increasing dates", JSON.stringify(value));
+    assert.equal(refusal({ ...s, sigma_date: value }), "every date needs its margin", JSON.stringify(value));
+  }
+});
+
+test("a layer named like something every object has is unknown", () => {
+  for (const name of ["constructor", "toString", "__proto__"]) {
+    const scene = JSON.parse(JSON.stringify(good).replace('"layers":{', `"layers":{"${name}":{},`));
+    assert.equal(refusal(scene), `unknown layer ${name}`);
+  }
+});
+
+/** Every field of `value`, at any depth, as its path. */
+const fields = (value, path = []) =>
+  value === null || typeof value !== "object" ? [] : Object.entries(value).flatMap(([key, v]) => [[...path, key], ...fields(v, [...path, key])]);
+
+/** `scene` with the field at `path` replaced, or taken out if there is no value. */
+function changed(scene, path, ...value) {
+  if (!path.length) return value[0];
+  const copy = structuredClone(scene);
+  const owner = path.slice(0, -1).reduce((o, key) => o[key], copy);
+  const key = path.at(-1);
+  if (value.length) owner[key] = value[0];
+  else delete owner[key];
+  return copy;
+}
+
+test("no JSON makes the gate throw, and a refused scene downloads nothing", async () => {
+  const wasm = readFileSync(new URL("../public/suelovivo.wasm", import.meta.url));
+  const fetched = globalThis.fetch;
+  let asked;
+  let body;
+  globalThis.fetch = async (url) => {
+    asked.push(url.pathname);
+    if (url.pathname.endsWith(".wasm")) return new Response(wasm);
+    return url.pathname.endsWith("scene.json") ? new Response(body) : new Response(null, { status: 404 });
+  };
+  const failures = new Set();
+  let refused = 0;
+  try {
+    // One of each version, and an observation, whose dates and source are read too.
+    for (const [name, scene] of [["pair", good], ["series", series()], ["observed", real]]) {
+      const paths = fields(scene);
+      assert.ok(paths.length > 20, `${name}: ${paths.length} fields walked`);
+      for (const path of [[], ...paths]) {
+        for (const value of [[null], [], ["12345678"], [8], [[]], [{}], [true]]) {
+          const where = `${name} ${path.join(".") || "(scene)"} = ${value.length ? JSON.stringify(value[0]) : "absent"}`;
+          const mutated = changed(scene, path, ...value);
+          let reason;
+          try {
+            reason = refusal(mutated);
+          } catch (error) {
+            failures.add(`${where}: ${error.message}`);
+            continue;
+          }
+          assert.ok(reason === null || (typeof reason === "string" && reason), where);
+          // No file holds an absent JSON.
+          if (reason === null || mutated === undefined) continue;
+          refused++;
+          asked = [];
+          body = JSON.stringify(mutated);
+          assert.deepEqual(await openScene("http://x/data/a/scene.json", new AbortController().signal), { refused: reason }, where);
+          assert.deepEqual(asked, ["/suelovivo.wasm", "/data/a/scene.json"], where);
+        }
+      }
+    }
+  } finally {
+    globalThis.fetch = fetched;
+  }
+  assert.deepEqual([...failures], []);
+  assert.ok(refused > 100, `${refused} refusals`);
 });
