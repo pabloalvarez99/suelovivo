@@ -16,6 +16,13 @@ suelovivo-types = { path = "../types" }
 
 [dev-dependencies]
 proptest = { version = "1", default-features = false, features = ["std"] }
+# Only so that the examples count what the map paints with the map's own code.
+suelovivo-bindings = { path = "../bindings" }
 suelovivo-interferometry = { path = "../interferometry" }
 suelovivo-synth = { path = "../synth" }
 suelovivo-sar = { path = "../sar" }
+
+# Its tests hold what it calls painted to what the map paints.
+[[example]]
+name = "detect"
+test = true

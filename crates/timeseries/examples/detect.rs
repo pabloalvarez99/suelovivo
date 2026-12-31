@@ -22,11 +22,19 @@
 
 use std::f64::consts::PI;
 use std::path::{Path, PathBuf};
+
+use map::map;
+use share::percent;
 use suelovivo_interferometry::{GeometryMap, interferogram, resample_secondary};
 use suelovivo_sar::dem::{self, Area};
 use suelovivo_synth::{Acquisition, Atmosphere, Deformation, History, Scene, copiapo};
 use suelovivo_timeseries::{Network, Pair, invert_stack, reference_to};
 use suelovivo_types::{Raster, Slc};
+
+#[path = "common/map.rs"]
+mod map;
+#[path = "common/share.rs"]
+mod share;
 
 const LOOKS: (usize, usize) = (4, 16);
 const DAYS: f64 = 12.0;
@@ -46,7 +54,7 @@ const REFERENCE: (f64, f64, f64) = (-900.0, 700.0, 400.0);
 #[derive(Default)]
 struct Tally {
     seen: [(usize, usize); 3],
-    /// The same, as the map paints it: see `painted`.
+    /// The same, as the map paints it: see `map`.
     painted: [(usize, usize); 3],
     covered: (usize, usize),
     false_alarms: (usize, usize),
@@ -59,17 +67,6 @@ struct Tally {
 fn add(t: &mut (usize, usize), hit: bool) {
     t.0 += usize::from(hit);
     t.1 += 1;
-}
-
-/// Whether the map paints it as moving away: `stands` in crates/bindings/src/render.rs,
-/// in the whole millimetres a year the page prints. No margin paints nothing.
-fn painted(rate: f64, ci: f64) -> bool {
-    let (rate, ci) = (rate * 1e3, ci * 1e3);
-    rate < -ci && rate.abs().round() > ci.ceil()
-}
-
-fn percent(t: (usize, usize)) -> f64 {
-    100.0 * t.0 as f64 / t.1 as f64
 }
 
 fn median(values: &[f64]) -> f64 {
@@ -309,6 +306,12 @@ fn run(
                 &[&series.velocity.data, &series.velocity_ci95.data],
             );
         }
+        let map = map(
+            &days[..length],
+            &series.velocity,
+            &series.velocity_ci95,
+            &coherence[..count],
+        );
         for j in 4..height - 4 {
             for i in 3..width - 3 {
                 let k = j * width + i;
@@ -321,7 +324,10 @@ fn run(
                 add(&mut tally.no_margin, !ci.is_finite());
                 for (b, &(e, n, _)) in BOWLS.iter().enumerate() {
                     if away(k, (e, n)) < 100.0 {
-                        add(&mut tally.painted[b], painted(got, ci));
+                        add(
+                            &mut tally.painted[b],
+                            map.painted(i, j).is_some_and(|v| v < 0.0),
+                        );
                     }
                 }
                 if !ci.is_finite() {
@@ -388,19 +394,56 @@ fn main() {
     for (&months, t) in MONTHS.iter().zip(&tallies).filter(|(_, t)| t.covered.1 > 0) {
         let length = passes_within(&days, months);
         let n = t.covered.1 as f64;
+        let share = |(n, of): (usize, usize), digits| percent(n, of, digits);
         println!(
-            "| {length} | {months:.0} | {:.0} % | {:.0} % | {:.0} % | {:.1} % | {:.1} % | {:.1} | {:.1} | {:.1} % | {:.0} %, {:.0} %, {:.0} % |",
-            percent(t.seen[0]),
-            percent(t.seen[1]),
-            percent(t.seen[2]),
-            percent(t.false_alarms),
-            percent(t.covered),
+            "| {length} | {months:.0} | {} | {} | {} | {} | {} | {:.1} | {:.1} | {} | {}, {}, {} |",
+            share(t.seen[0], 0),
+            share(t.seen[1], 0),
+            share(t.seen[2], 0),
+            share(t.false_alarms, 1),
+            share(t.covered, 1),
             median(&t.half_widths) * 1e3,
             (t.error2 / n).sqrt() * 1e3,
-            percent(t.no_margin),
-            percent(t.painted[0]),
-            percent(t.painted[1]),
-            percent(t.painted[2]),
+            share(t.no_margin, 1),
+            share(t.painted[0], 0),
+            share(t.painted[1], 0),
+            share(t.painted[2], 0),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whether a rate and margin in m/year are painted, alone in a map.
+    fn painted(rate: f32, ci95: f32, coherence: f32, days: &[f64]) -> bool {
+        let one = |v| Raster {
+            width: 1,
+            height: 1,
+            data: vec![v],
+        };
+        let map = map(days, &one(rate), &one(ci95), &[one(coherence)]);
+        map.painted(0, 0).is_some()
+    }
+
+    const YEAR: [f64; 3] = [0.0, 180.0, 360.0];
+
+    #[test]
+    fn painted_is_what_the_map_paints() {
+        // Stored as -5.5 and read as 6 over a margin of 5; 5.44 is stored as 5.4.
+        assert!(painted(-0.00546, 0.0049, 0.9, &YEAR));
+        assert!(!painted(-0.00544, 0.0049, 0.9, &YEAR));
+        // Nor where the map hatches: noise, no margin, under a year.
+        assert!(!painted(-0.020, 0.002, 0.2, &YEAR));
+        assert!(!painted(-0.020, f32::NAN, 0.9, &YEAR));
+        assert!(!painted(-0.020, 0.002, 0.9, &[0.0, 12.0, 24.0]));
+    }
+
+    #[test]
+    fn a_share_of_no_points_is_not_zero() {
+        assert_eq!(percent(0, 0, 0), "no points");
+        assert_eq!(percent(0, 4, 0), "0 %");
+        assert_eq!(percent(1, 3, 1), "33.3 %");
     }
 }

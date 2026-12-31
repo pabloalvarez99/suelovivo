@@ -53,14 +53,16 @@ pass every 12 days, atmosphere 3 mm rms per pass:
 |---|---|---|---|---|---|---|
 | 12 | 94.5 % | 6.2 % | 7 % | 36 % | 83 % | 1 %, 29 %, 81 % |
 | 15 | 96.5 % | 3.6 % | 25 % | 78 % | 96 % | 16 %, 65 %, 95 % |
-| 18 | 96.3 % | 3.8 % | 38 % | 88 % | 95 % | 15 %, 72 %, 94 % |
-| 21 | 96.1 % | 4.8 % | 43 % | 91 % | 95 % | 26 %, 85 %, 94 % |
-| 24 | 95.1 % | 5.8 % | 44 % | 98 % | 95 % | 23 %, 94 %, 94 % |
+| 18 | 96.3 % | 3.8 % | 38 % | 88 % | 95 % | 17 %, 72 %, 94 % |
+| 21 | 96.1 % | 4.8 % | 43 % | 91 % | 95 % | 27 %, 85 %, 94 % |
+| 24 | 95.1 % | 5.8 % | 44 % | 98 % | 95 % | 24 %, 94 %, 94 % |
 | 30 | 94.0 % | 7.2 % | 65 % | 100 % | 95 % | 48 %, 99 %, 94 % |
-| 36 | 94.6 % | 6.9 % | 77 % | 100 % | 99 % | 45 %, 100 %, 97 % |
+| 36 | 94.6 % | 6.9 % | 77 % | 100 % | 99 % | 47 %, 100 %, 97 % |
 
-"Seen" leaves out the points with no margin and compares exact values. "Painted" is what the map shows: whole
-millimetres, over every point with a history, and no margin counts as not painted. The page quotes "painted".
+"Seen" leaves out the points with no margin and compares exact values. "Painted" is what the map shows, asked of
+the map's own code (`Grid::painted`): the rate and margin as they are stored, to a tenth of a millimetre, then
+compared in whole ones, over every point with a history. No margin, or a mean coherence under 0.3, counts as
+not painted. The page quotes "painted".
 
 Under a year there is no rate, so there are no rows for 3, 6 or 9 months.
 
