@@ -17,6 +17,23 @@ fn rms(values: &[f64]) -> f64 {
     (values.iter().map(|v| v * v).sum::<f64>() / values.len() as f64).sqrt()
 }
 
+/// Misclosure that no noise explains, m: a wrong cycle is 28 mm.
+const WRONG_CYCLE: f64 = 0.010;
+
+/// Whether the interferograms themselves show a wrong cycle at cell `k`: some
+/// three of them, between the same three dates, do not add up. It looks only at
+/// what went into the inversion, never at what came out.
+fn wrong_cycle(pairs: &[Pair], observations: &[Raster<f32>], k: usize) -> bool {
+    let between = |first, second| {
+        let n = pairs.iter().position(|&p| p == Pair { first, second });
+        f64::from(observations[n.expect("a pair of the network")].data[k])
+    };
+    (0..DATES - 2).any(|d| {
+        let sum = between(d, d + 1) + between(d + 1, d + 2) - between(d, d + 2);
+        sum.abs() > WRONG_CYCLE
+    })
+}
+
 /// Errors of one realisation of noise and atmosphere.
 struct Score {
     rms: f64,
@@ -130,6 +147,11 @@ fn run(seed: u64) -> Score {
                 f64::from(expected.data[k]),
             );
             if !got.is_finite() {
+                // The only excuse for having no rate, fixed beforehand.
+                assert!(
+                    wrong_cycle(&pairs, &observations, k),
+                    "seed {seed}: no rate at {j},{i}, where every triplet closes"
+                );
                 unknown += 1;
                 continue;
             }
@@ -148,8 +170,7 @@ fn run(seed: u64) -> Score {
         }
     }
     let n = error.len() as f64;
-    // Where the noise reaches half a wavelength a date hangs only from rejected
-    // pairs and there is no rate: rare, and never a wrong one.
+    // Each of them with a wrong cycle in its interferograms, and still rare.
     assert!(unknown * 100 <= error.len(), "{unknown} without a rate");
     println!(
         "seed {seed}: rate rms {:.1} mm/yr, simple {:.1}, mean half width {:.1}, \
