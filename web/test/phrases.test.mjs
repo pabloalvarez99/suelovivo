@@ -39,7 +39,7 @@ test("a margin a hair above a stored value is kept wider, not narrower", () => {
 test("no data is never said as still or moving", () => {
   for (const lang of ["es", "en"]) {
     const t = TEXT[lang];
-    const unknown = [t.outside, t.noise, t.noRate, t.noValue].map((s) => `${s} ${t.cracks}`);
+    const unknown = [t.outside, t.noise, t.noRate, t.noValue];
     for (const bad of [NaN, Infinity, -Infinity]) {
       for (const over of [{ velocity: bad, ci95: 3 }, { velocity: 1, ci95: bad }, { height: bad, velocity: 9, ci95: 1 }]) {
         const said = readingText(lang, series, reading(over));
@@ -47,7 +47,7 @@ test("no data is never said as still or moving", () => {
       }
     }
     for (const coherence of [NaN, 0, 0.29]) {
-      assert.equal(readingText(lang, series, reading({ coherence, velocity: 9, ci95: 1 })), `${t.noise} ${t.cracks}`);
+      assert.equal(readingText(lang, series, reading({ coherence, velocity: 9, ci95: 1 })), t.noise);
     }
   }
 });

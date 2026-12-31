@@ -35,12 +35,8 @@ function weigh(lang: Lang, moved: number, margin: number) {
   };
 }
 
-/** The reading of a tapped point. Whatever it says, it ends with the word on cracks. */
+/** The reading of a tapped point. */
 export function readingText(lang: Lang, manifest: Manifest | undefined, r: Reading): string {
-  return `${pointText(lang, manifest, r)} ${TEXT[lang].cracks}`;
-}
-
-function pointText(lang: Lang, manifest: Manifest | undefined, r: Reading): string {
   const t = TEXT[lang];
   if (!Number.isFinite(r.height)) return t.outside;
   if (!(r.coherence >= MIN_COHERENCE)) return t.noise;
@@ -64,10 +60,7 @@ function rateText(lang: Lang, manifest: Manifest, r: Reading): string {
   const short = dated[dated.length - 1]! - dated[0]! < MIN_RATE_DAYS;
   // No rate either for a point unmeasured on the last date, however long its history.
   const lost = dated[dated.length - 1] !== last;
-  if (lost && last - days[0]! >= MIN_RATE_DAYS) return t.noRateLast;
-  if (lost) return `${t.noRateShort} ${t.noLast}`;
-  if (short) return t.noRateShort;
-  if (dated.length < MIN_RATE_DATES) return t.noRate;
+  if (lost || short || dated.length < MIN_RATE_DATES) return t.noRate;
   if (!Number.isFinite(r.velocity) || !Number.isFinite(r.ci95)) return t.noRate;
   const got = weigh(lang, r.velocity, r.ci95);
   if (!got.said) return t.stillRate(got.margin);
@@ -76,7 +69,7 @@ function rateText(lang: Lang, manifest: Manifest, r: Reading): string {
 
 /**
  * The difference at a point between dates `a` and `b`, in words. Its margin is
- * only a lower bound, so no direction of movement is ever claimed.
+ * only a lower bound.
  */
 export function compare(lang: Lang, days: number[], series: number[], floor: number[], a: number, b: number): string {
   const t = TEXT[lang];
@@ -86,21 +79,20 @@ export function compare(lang: Lang, days: number[], series: number[], floor: num
   if (!got || !(got.margin > 0)) return t.spanUnknown(...names);
   const said = weigh(lang, got.moved, got.margin);
   if (!said.said) return t.spanStill(...names, said.margin);
-  return t.spanDiff(...names, said.mm, said.margin);
+  return (got.moved > 0 ? t.spanToward : t.spanAway)(...names, said.mm, said.margin);
 }
 
 /**
  * The legend of the map. `painted` is the millimetre view, whose colours claim
  * a direction; the rings are the raw phase. A margin of zero is no measurement.
- * A legend of rates always says that it was only tested in simulation.
  */
 export function legend(lang: Lang, manifest: Manifest, painted: boolean, isSeries: boolean, rangeMm: number, marginMm: number) {
   const t = TEXT[lang];
   const margin = marginMm > 0 ? number(lang, Math.ceil(marginMm)) : undefined;
   // Rings are drawn also in a scene that carries no margin at all (NaN).
-  if (painted ? margin === undefined : marginMm <= 0) return { text: isSeries ? `${t.noRateKey} ${t.onlySim}` : t.noKey, bar: false, faint: false };
+  if (painted ? margin === undefined : marginMm <= 0) return { text: t.noValue, bar: false, faint: false };
   if (!painted) return { text: t.ringsKey(ringMm(lang, manifest), margin), bar: true, faint: false };
-  if (!(rangeMm > 0)) return { text: isSeries ? `${t.noTrendStands} ${t.onlySim}` : t.noneStands, bar: false, faint: true };
+  if (!(rangeMm > 0)) return { text: t.noneStands, bar: false, faint: true };
   const range = number(lang, rangeMm);
   return { text: isSeries ? t.rateKey(range, margin!) : t.mmKey(range, margin), bar: true, faint: true };
 }
