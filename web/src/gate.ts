@@ -42,7 +42,8 @@ export function refusal(m: Manifest): string | null {
     if (!days || days.length < 3 || !days.every((d, i) => Number.isFinite(d) && (i === 0 || d > days[i - 1]!))) {
       return "a series needs three or more increasing dates";
     }
-    if (!floor || floor.length !== days.length || !floor.every((s) => Number.isFinite(s) && s >= 0)) {
+    // Only the first date is exact, being zero by definition: same as `dated` in the Rust crate.
+    if (!floor || floor.length !== days.length || !floor.every((s, i) => Number.isFinite(s) && (i === 0 ? s >= 0 : s > 0))) {
       return "every date needs its margin";
     }
     if (!series || series.dtype !== "i16" || series.scale !== 0.1 || !(series.tile >= 1)) {

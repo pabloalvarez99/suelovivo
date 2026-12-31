@@ -71,6 +71,15 @@ test("refuses a series it cannot read or that is not simulated", () => {
   assert.notEqual(refusal({ ...series, ...real }), null);
 });
 
+test("only the first date of a series may have a margin of zero", () => {
+  const series = JSON.parse(readFileSync(new URL("../public/data/series/scene.json", import.meta.url), "utf8"));
+  const days = [0, 90, 180, 270, 360];
+  assert.equal(refusal({ ...series, days, sigma_date: [0, 1, 1, 1, 1] }), null);
+  for (const sigma_date of [[0, 1, 1, 1, 0], [0, 0, 1, 1, 1], [0, 1, 1, 1, -1], [-1, 1, 1, 1, 1]]) {
+    assert.notEqual(refusal({ ...series, days, sigma_date }), null, String(sigma_date));
+  }
+});
+
 test("the change between two dates carries the margin of both", () => {
   const values = [0, 3, Number.NaN, -9];
   const floor = [0, 3, 3, 4];
