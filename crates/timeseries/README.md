@@ -71,7 +71,9 @@ inside the interval in 94.1 % or more of all points, and 93.4 % or more of the
 affected ones, from 12 to 36 months, for a sine of 5 to 30 mm and for seasonal
 air. The straight line used before fell to 50 % of the affected ones. **It holds
 for a regular yearly motion only**: with a half-year harmonic it falls to 77 %
-at 12 months ([docs/seasonal-fit.md](../../docs/seasonal-fit.md)).
+at 12 months. Seeds 51 to 58, drawn later, gave 92.5 % for the sine and 74.4 % for
+that harmonic, which are the figures the page quotes
+([docs/seasonal-fit.md](../../docs/seasonal-fit.md)).
 
 The interval does not include other terrain-bound delay, a season that changes
 from year to year, motion that starts or stops within the history, atmosphere
