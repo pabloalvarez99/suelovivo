@@ -46,15 +46,18 @@ export interface Reading {
   series?: number[] | undefined;
 }
 
-export type Request =
+/** `id` numbers the loads: what belongs to an earlier one is dropped on both sides. */
+export type Request = { id: number } & (
   | { type: "load"; url: string; mode: Mode }
   | { type: "mode"; mode: Mode }
-  | { type: "read"; x: number; y: number };
+  | { type: "read"; x: number; y: number }
+);
 
-export type Response =
+export type Response = { id: number } & (
   | { type: "scene"; manifest: Manifest; rangeMm: number; marginMm: number }
   | { type: "relief"; width: number; height: number; rgba: ArrayBuffer }
   | { type: "pixels"; width: number; height: number; rgba: ArrayBuffer }
   | { type: "reading"; x: number; y: number; reading: Reading }
   | { type: "refused"; message: string }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+);

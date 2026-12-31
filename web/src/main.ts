@@ -10,7 +10,10 @@ const canvas = el<HTMLCanvasElement>("map");
 const relief = el<HTMLCanvasElement>("relief");
 const marker = el("marker");
 const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-const post = (request: Request) => worker.postMessage(request);
+/** Which load is on screen; see `Request`. */
+let loads = 0;
+type Unnumbered<T> = T extends unknown ? Omit<T, "id"> : never;
+const post = (request: Unnumbered<Request>) => worker.postMessage({ ...request, id: loads });
 
 let lang: Lang = firstLang();
 let mode: Mode = "rings";
@@ -139,6 +142,8 @@ function put(target: HTMLCanvasElement, p: { width: number; height: number; rgba
 
 worker.addEventListener("message", (event: MessageEvent<Response>) => {
   const message = event.data;
+  // Another example was opened while this was on its way.
+  if (message.id !== loads) return;
   if (message.type === "scene") {
     manifest = message.manifest;
     // The whole series until someone narrows it.
@@ -216,6 +221,7 @@ function openExample(name: "demo" | "series"): void {
   marker.hidden = true;
   canvas.classList.remove("born");
   const file = name === "demo" ? "data/demo/scene.json" : "data/series/scene.json";
+  loads++;
   post({ type: "load", url: new URL(file, document.baseURI).href, mode: name === "series" ? "mm" : mode });
   paint();
 }

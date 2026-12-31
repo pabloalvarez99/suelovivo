@@ -27,13 +27,8 @@ function find(asked) {
 const server = createServer((request, response) => {
   const { file, type } = find(request.url);
   if (!file) return response.writeHead(404).end();
-  const answer = () => response.writeHead(200, { "content-type": type }).end(readFileSync(file));
-  const path = new URL(request.url, "http://x").pathname;
-  if (held.has(path)) held.get(path).then(answer);
-  else answer();
+  response.writeHead(200, { "content-type": type }).end(readFileSync(file));
 });
-/** Files that a test keeps waiting, each until its promise resolves. */
-const held = new Map();
 
 /**
  * The same files over a thin line: every answer waits `latency` ms, and all of
@@ -407,39 +402,40 @@ test("the map is read with the arrow keys alone", async () => {
 });
 
 test("a reading is never shown beside the marker of another point", async () => {
-  // The map needs every tile; the readings after it find two of them waiting.
-  const browser = await launch();
-  const arrive = {};
-  try {
-    const page = await open(screens.phone, browser);
-    await page.speak("es");
-    await page.run('document.getElementById("example-series").click()');
-    await page.until('document.getElementById("key").textContent.length > 0 && !document.getElementById("status").textContent');
-    // No offline copy of the tiles may answer in the server's place.
-    await page.run("navigator.serviceWorker.ready.then(() => caches.keys()).then((keys) => Promise.all(keys.map((k) => caches.delete(k))))");
-    for (const tile of ["0_0", "2_2"]) held.set(`/data/series/series/${tile}.i16.gz`, new Promise((resolve) => (arrive[tile] = resolve)));
-    const tap = (at) => page.run(`{
-      const map = document.getElementById("map"), box = map.getBoundingClientRect();
-      map.dispatchEvent(new MouseEvent("click", { clientX: box.left + box.width * ${at}, clientY: box.top + box.height * ${at} }));
-    }`);
-    const read = () => page.run('document.getElementById("reading").textContent');
-    await tap(0.5);
-    await tap(0.05);
-    await sleep(700);
-    assert.equal(await read(), "Leyendo este punto…");
-    assert.equal(await page.run('document.getElementById("history").hidden'), true, "the curve of the first point stays");
-    arrive["0_0"]();
-    await page.until('/mm|no se sabe/.test(document.getElementById("reading").textContent)');
-    // A point already read must not keep its text while the next one is on its way.
-    await tap(0.95);
-    assert.equal(await read(), "Leyendo este punto…");
-    arrive["2_2"]();
-    await page.until('/mm|no se sabe/.test(document.getElementById("reading").textContent)');
-  } finally {
-    for (const go of Object.values(arrive)) go();
-    held.clear();
-    await browser.stop();
-  }
+  const page = await open(screens.phone);
+  await page.speak("es");
+  await page.run('document.getElementById("example-series").click()');
+  await page.until('document.getElementById("key").textContent.length > 0 && !document.getElementById("status").textContent');
+  // The Worker has every tile by now, so it is what the page asks of it that waits here.
+  await page.run(`{
+    const send = Worker.prototype.postMessage;
+    window.held = [];
+    Worker.prototype.postMessage = function (...args) {
+      if (args[0].type === "read") window.held.push(() => send.apply(this, args));
+      else send.apply(this, args);
+    };
+  }`);
+  const tap = (at) => page.run(`{
+    const map = document.getElementById("map"), box = map.getBoundingClientRect();
+    map.dispatchEvent(new MouseEvent("click", { clientX: box.left + box.width * ${at}, clientY: box.top + box.height * ${at} }));
+  }`);
+  const read = () => page.run('document.getElementById("reading").textContent');
+  const arrive = () => page.run("window.held.shift()()");
+  await tap(0.5);
+  await tap(0.05);
+  // The answer for the first point, with the marker already on the second.
+  await arrive();
+  await sleep(700);
+  assert.equal(await read(), "Leyendo este punto…");
+  assert.equal(await page.run('document.getElementById("history").hidden'), true, "the curve of the first point stays");
+  await arrive();
+  await page.until('/mm|no se sabe/.test(document.getElementById("reading").textContent)');
+  // A point already read must not keep its text while the next one is on its way.
+  await tap(0.95);
+  assert.equal(await read(), "Leyendo este punto…");
+  await arrive();
+  await page.until('/mm|no se sabe/.test(document.getElementById("reading").textContent)');
+  await page.close();
 });
 
 test("the chosen language is remembered, on both pages", async () => {
