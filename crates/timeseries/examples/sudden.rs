@@ -1,16 +1,23 @@
 //! What a sudden step between two passes shows, and whether a second orbit
 //! with another incidence reveals it. The rules are in `docs/sudden-steps.md`.
 //!
-//! Its results are from commit 82b4bce: 8 dates no longer give a rate.
-//!
 //! `cargo run --release -p suelovivo-timeseries --example sudden -- [seeds]`
 
+use map::map;
+use share::percent;
 use std::f64::consts::{PI, TAU};
 use suelovivo_timeseries::{Network, Pair, anchor, invert_stack};
 use suelovivo_types::Raster;
 
+#[path = "common/map.rs"]
+mod map;
+#[path = "common/share.rs"]
+mod share;
+
 const SIDE: usize = 96;
-const DATES: usize = 8;
+/// Twelve days apart they span 360, the least that gives a rate: with fewer, no
+/// point can read as still.
+const DATES: usize = 31;
 const WAVELENGTH: f64 = 0.055_465_76;
 /// Ground size of a pixel, m.
 const PIXEL: f64 = 60.0;
@@ -59,7 +66,8 @@ fn moved(k: usize) -> bool {
 }
 
 /// Line-of-sight displacement history of each pixel, m, toward the satellite,
-/// after the right half moved by `step` m half way through the dates.
+/// after the right half moved by `step` m half way through the dates, and which
+/// pixels read as still: they have a rate, and the page does not paint it.
 fn track(network: &Network, step: f64, air: f64, seed: u64) -> (Vec<Raster<f32>>, Vec<bool>) {
     let mut random = Random(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
     let delays: Vec<Vec<f64>> = (0..DATES).map(|_| delay(&mut random, air)).collect();
@@ -106,11 +114,14 @@ fn track(network: &Network, step: f64, air: f64, seed: u64) -> (Vec<Raster<f32>>
         .collect();
     let weights = vec![coherence.clone(); network.pairs.len()];
     let series = invert_stack(network, &metres, &weights);
+    let map = map(
+        &network.days,
+        &series.velocity,
+        &series.velocity_ci95,
+        &weights,
+    );
     let quiet = (0..SIDE * SIDE)
-        .map(|k| {
-            f64::from(series.velocity.data[k]).abs()
-                <= f64::from(series.velocity_ci95.data[k]).max(0.005)
-        })
+        .map(|k| series.velocity.data[k].is_finite() && map.painted(k % SIDE, k / SIDE).is_none())
         .collect();
     (series.displacement, quiet)
 }
@@ -127,18 +138,23 @@ fn median(values: &mut [f64]) -> f64 {
     values[values.len() / 2]
 }
 
-fn main() {
-    let seeds: u64 = std::env::args()
-        .nth(1)
-        .map_or(4, |a| a.parse().expect("seeds"));
-    let network = Network {
+/// Every pass with the two before it.
+fn network() -> Network {
+    Network {
         days: (0..DATES).map(|d| 12.0 * d as f64).collect(),
         pairs: (1..DATES)
             .flat_map(|second| {
                 (second.saturating_sub(2)..second).map(move |first| Pair { first, second })
             })
             .collect(),
-    };
+    }
+}
+
+fn main() {
+    let seeds: u64 = std::env::args()
+        .nth(1)
+        .map_or(4, |a| a.parse().expect("seeds"));
+    let network = network();
 
     println!(
         "## What one track shows\n\n{seeds} seeds, mm of line of sight, away from the satellite positive\n"
@@ -161,12 +177,12 @@ fn main() {
             let back = shown.iter().filter(|v| **v < 0.0).count();
             let middle = median(&mut shown);
             println!(
-                "| {cycles} | {:.1} | {:.0} | {middle:.1} | {:.1} to {:.1} | {:.0} % |",
+                "| {cycles} | {:.1} | {:.0} | {middle:.1} | {:.1} to {:.1} | {} |",
                 1000.0 * real,
                 1000.0 * air,
                 shown[shown.len() / 20],
                 shown[shown.len() * 19 / 20],
-                100.0 * back as f64 / shown.len() as f64,
+                percent(back, shown.len(), 0),
             );
         }
     }
@@ -214,15 +230,28 @@ fn main() {
                         }
                     }
                 }
-                let percent = |n: usize, of: usize| 100.0 * n as f64 / of.max(1) as f64;
                 println!(
-                    "| {cycles} | {degrees} | {:.0} | {:.0} % | {:.1} % | {:.2} % |",
+                    "| {cycles} | {degrees} | {:.0} | {} | {} | {} |",
                     1000.0 * air,
-                    percent(hidden, all),
-                    percent(found, hidden),
-                    percent(alarms, still),
+                    percent(hidden, all, 0),
+                    percent(found, hidden, 1),
+                    percent(alarms, still, 2),
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The tables divide by the points that read as still: these dates must give
+    /// some. A drop of a whole cycle leaves the phase of still ground.
+    #[test]
+    fn a_whole_cycle_reads_as_still() {
+        let (_, quiet) = track(&network(), -WAVELENGTH / 2.0, 0.0, 1);
+        let count = (0..SIDE * SIDE).filter(|&k| moved(k) && quiet[k]).count();
+        assert!(count * 10 > SIDE * SIDE / 2 * 9, "{count} read as still");
     }
 }

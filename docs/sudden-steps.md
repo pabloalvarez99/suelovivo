@@ -1,24 +1,25 @@
 # Sudden steps between two passes
 
-The `steps` and `sudden` tables here were measured with the straight-line rate,
-at commit 82b4bce, and reproduce there. Since then a history under 360 days gets
-no rate at all, so on these short stacks the program no longer says "still".
+Measured with 31 dates, 12 days apart: 360 days, the least that gives a rate. The
+first tables, at commit 82b4bce, had 8 dates and the straight-line rate of then.
+With 8 dates there is no rate now, so no point reads as still or as moving.
+"Reads as still" is a rate that the page does not paint, asked of its own code.
 
 ## The negative result
 
 A block with a sharp edge that drops by a whole number of cycles (27.7 mm in
 line of sight) between two passes leaves every wrapped phase exactly as still
-ground does. No processing of one viewing geometry can tell them apart. With 3,
-5, 8 or 20 dates, no triplet failed for a sudden step of one or two cycles, and
-99.6 to 99.8 % of a two-cycle step read as still
+ground does. No processing of one viewing geometry can tell them apart. With 31
+or 61 dates, no triplet failed for a sudden step of one or two cycles, and
+99.9 to 100 % of both read as still
 (`cargo run --release -p suelovivo-timeseries --example steps -- 2 <dates>`,
 phase-only simulation). More dates do not help.
 
 ## Limit: a second orbit does not find most of them
 
 Looking from a second orbit with another incidence does **not** discover most
-hidden steps. With 3 mm rms of delay per date, the best case tried found 10 %
-of a two-cycle step and every other case about 1 %, close to its own false
+hidden steps. With 3 mm rms of delay per date, the best case tried found 28 %
+of a two-cycle step and every other case 2 % or less, with 0.5 % of false
 alarms (table below). A sudden step that reads as still should be assumed to
 stay that way, with one orbit or two.
 
@@ -38,7 +39,9 @@ them was tuned on their results.
 ### Two orbits with different incidence
 
 - Two tracks, A at 33 degrees of incidence and B at 43, 38 or 33, looking from
-  opposite sides, 8 dates each, the same date indices (real tracks interleave).
+  opposite sides, 31 dates each, the same date indices (real tracks interleave).
+  It was 8 until a history under 360 days stopped having a rate; only the number
+  of dates changed, and "reads as still", which is now what the page does.
 - Each track on its own: unwrap, anchor on the still ground of columns 0-23,
   invert. For every split of the dates, the step is the mean displacement after
   minus the mean before, divided by the cosine of the incidence.
@@ -67,28 +70,29 @@ Simulations only; 2 threads. None of this is a bound for real images.
 
 ### Steps that are not whole cycles
 
-`cargo run --release -p suelovivo-timeseries --example sudden -- 4`, a sharp block, 8 dates, phase only.
+`cargo run --release -p suelovivo-timeseries --example sudden -- 4`, a sharp block, 31 dates, phase only.
 
 | cycles | real | air rms, mm | shown, median | shown, 5-95 % | wrong direction |
 |---|---|---|---|---|---|
-| 0.3 | 8.3 | 0 | 8.3 | 7.2 to 9.4 | 0 % |
-| 0.3 | 8.3 | 3 | 8.3 | 5.0 to 11.8 | 0 % |
-| 0.5 | 13.9 | 0 | 13.5 | -0.7 to 15.0 | 13 % |
-| 0.5 | 13.9 | 3 | 8.3 | -2.6 to 16.5 | 23 % |
-| 0.7 | 19.4 | 0 | -8.3 | -9.4 to -7.2 | 100 % |
-| 0.7 | 19.4 | 3 | -8.3 | -11.7 to -4.8 | 100 % |
-| 1.3 | 36.1 | 0 | 8.3 | 7.2 to 9.4 | 0 % |
-| 1.3 | 36.1 | 3 | 8.3 | 5.0 to 11.8 | 0 % |
-| 1.5 | 41.6 | 0 | 13.5 | -0.7 to 15.0 | 13 % |
-| 1.5 | 41.6 | 3 | 8.3 | -2.6 to 16.5 | 23 % |
-| 1.7 | 47.1 | 0 | -8.3 | -9.4 to -7.2 | 100 % |
-| 1.7 | 47.1 | 3 | -8.3 | -11.7 to -4.8 | 100 % |
-| 2.4 | 66.6 | 0 | 11.1 | 10.0 to 12.2 | 0 % |
-| 2.4 | 66.6 | 3 | 11.1 | 7.7 to 14.6 | 0 % |
+| 0.3 | 8.3 | 0 | 8.3 | 6.2 to 10.4 | 0 % |
+| 0.3 | 8.3 | 3 | 8.3 | 5.4 to 11.0 | 0 % |
+| 0.5 | 13.9 | 0 | 12.8 | -15.2 to 16.1 | 33 % |
+| 0.5 | 13.9 | 3 | -12.8 | -16.8 to 15.9 | 67 % |
+| 0.7 | 19.4 | 0 | -8.3 | -10.4 to -6.3 | 100 % |
+| 0.7 | 19.4 | 3 | -8.4 | -11.2 to -5.6 | 100 % |
+| 1.3 | 36.1 | 0 | 8.3 | 6.2 to 10.4 | 0 % |
+| 1.3 | 36.1 | 3 | 8.3 | 5.4 to 11.0 | 0 % |
+| 1.5 | 41.6 | 0 | 12.8 | -15.2 to 16.1 | 33 % |
+| 1.5 | 41.6 | 3 | -12.8 | -16.8 to 15.9 | 67 % |
+| 1.7 | 47.1 | 0 | -8.3 | -10.4 to -6.3 | 100 % |
+| 1.7 | 47.1 | 3 | -8.4 | -11.2 to -5.6 | 100 % |
+| 2.4 | 66.6 | 0 | 11.1 | 9.0 to 13.2 | 0 % |
+| 2.4 | 66.6 | 3 | 11.0 | 8.2 to 13.8 | 0 % |
 
 Beyond half a cycle (13.9 mm) a sudden sharp step shows as something else:
-never more than about 15 mm in these runs, whether the ground dropped 36 or
-67 mm, and at 0.7 and 1.7 cycles it shows as **uplift**. "It can look much
+within about 17 mm in 90 % of these points, whether the ground dropped 36 or
+67 mm, and at 0.7 and 1.7 cycles it shows as **uplift**. At exactly half a
+cycle, or one and a half, it is a toss-up. "It can look much
 smaller than it was" is true, and it can also look like it moved the other way.
 A step under half a cycle comes out right.
 
@@ -98,28 +102,28 @@ Same command, rules above.
 
 | cycles seen by A | B, degrees | air rms, mm | read as still by A | of those, discovered | false alarms |
 |---|---|---|---|---|---|
-| 1 | 43 | 0 | 100 % | 49.2 % | 0.04 % |
-| 1 | 43 | 3 | 98 % | 1.4 % | 1.16 % |
-| 1 | 43 | 6 | 97 % | 0.8 % | 1.61 % |
-| 1 | 38 | 0 | 100 % | 1.6 % | 0.04 % |
-| 1 | 38 | 3 | 98 % | 0.5 % | 1.05 % |
-| 1 | 38 | 6 | 97 % | 0.6 % | 1.52 % |
-| 1 | 33 | 0 | 100 % | 0.0 % | 0.04 % |
-| 1 | 33 | 3 | 98 % | 0.6 % | 1.02 % |
-| 1 | 33 | 6 | 97 % | 0.7 % | 1.48 % |
-| 2 | 43 | 0 | 100 % | 100.0 % | 0.04 % |
-| 2 | 43 | 3 | 98 % | 10.3 % | 1.16 % |
-| 2 | 43 | 6 | 97 % | 2.0 % | 1.61 % |
-| 2 | 38 | 0 | 100 % | 35.7 % | 0.04 % |
-| 2 | 38 | 3 | 98 % | 1.0 % | 1.05 % |
-| 2 | 38 | 6 | 97 % | 0.7 % | 1.52 % |
-| 2 | 33 | 0 | 100 % | 0.0 % | 0.04 % |
-| 2 | 33 | 3 | 98 % | 0.6 % | 1.02 % |
-| 2 | 33 | 6 | 97 % | 0.7 % | 1.48 % |
+| 1 | 43 | 0 | 100 % | 2.8 % | 0.08 % |
+| 1 | 43 | 3 | 99 % | 2.0 % | 0.54 % |
+| 1 | 43 | 6 | 98 % | 1.7 % | 0.77 % |
+| 1 | 38 | 0 | 100 % | 0.1 % | 0.07 % |
+| 1 | 38 | 3 | 99 % | 0.4 % | 0.53 % |
+| 1 | 38 | 6 | 98 % | 0.6 % | 0.78 % |
+| 1 | 33 | 0 | 100 % | 0.0 % | 0.07 % |
+| 1 | 33 | 3 | 99 % | 0.2 % | 0.52 % |
+| 1 | 33 | 6 | 98 % | 0.6 % | 0.81 % |
+| 2 | 43 | 0 | 100 % | 56.8 % | 0.08 % |
+| 2 | 43 | 3 | 99 % | 27.6 % | 0.54 % |
+| 2 | 43 | 6 | 98 % | 10.5 % | 0.77 % |
+| 2 | 38 | 0 | 100 % | 1.7 % | 0.07 % |
+| 2 | 38 | 3 | 99 % | 1.5 % | 0.53 % |
+| 2 | 38 | 6 | 98 % | 1.4 % | 0.78 % |
+| 2 | 33 | 0 | 100 % | 0.0 % | 0.07 % |
+| 2 | 33 | 3 | 99 % | 0.2 % | 0.52 % |
+| 2 | 33 | 6 | 98 % | 0.6 % | 0.81 % |
 
 It works only with no atmosphere, which does not exist. With 3 mm rms of delay
-per date it discovers 10 % of a two-cycle step at 43 degrees, 1 % at 38, and
-about as many as it raises false alarms on still ground in the other cases.
+per date it discovers 28 % of a two-cycle step at 43 degrees and 10 % with 6 mm;
+in every other case with delay, 2 % or less, against 0.5 to 0.8 % of false alarms.
 Not worth putting in the viewer as it stands.
 
 ### Loss of coherence as a warning

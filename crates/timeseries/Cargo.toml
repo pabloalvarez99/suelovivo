@@ -26,3 +26,8 @@ suelovivo-sar = { path = "../sar" }
 [[example]]
 name = "detect"
 test = true
+
+# Its test holds that its dates give the rates its tables divide by.
+[[example]]
+name = "sudden"
+test = true
