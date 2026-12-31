@@ -1,6 +1,7 @@
 // Feeds the viewer's gate scenes it must refuse, and every scene to be published.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { test } from "node:test";
 import { between, curve } from "../src/curve.ts";
 import { refusal } from "../src/gate.ts";
@@ -221,4 +222,122 @@ test("no JSON makes the gate throw, and a refused scene downloads nothing", asyn
   }
   assert.deepEqual([...failures], []);
   assert.ok(refused > 100, `${refused} refusals`);
+});
+
+// A synthetic example with every list filled, so that what is in them is walked too.
+const filled = () => ({ ...series(), dates: real.dates, attribution: real.attribution });
+
+test("a title, dates or source the page cannot show refuses the scene, invented or not", () => {
+  for (const base of [good, series(), real]) {
+    for (const title of [null, undefined, "Suelo", [], {}, { es: "Suelo" }, { es: "Suelo", en: null }, { es: 8, en: "Ground" }]) {
+      assert.notEqual(refusal({ ...base, title }), null, `title ${JSON.stringify(title)}`);
+    }
+    for (const name of ["dates", "attribution"]) {
+      for (const value of [null, undefined, "12345678", 8, {}, true, [null, null], [8, 8], [{}, {}]]) {
+        assert.notEqual(refusal({ ...base, [name]: value }), null, `${name} ${JSON.stringify(value)}`);
+      }
+    }
+  }
+});
+
+/** Every property read from the object or from anything inside it, as `a.b`; list positions are `*`. */
+function watched(value, seen, path = "") {
+  if (value === null || typeof value !== "object") return value;
+  return new Proxy(value, {
+    get(target, key) {
+      const got = target[key];
+      if (typeof key === "symbol" || typeof got === "function") return got;
+      const here = `${path}${Array.isArray(target) && /^\d+$/.test(key) ? "*" : key}`;
+      seen.add(here);
+      return watched(got, seen, `${here}.`);
+    },
+  });
+}
+
+/** `main.ts` running on a page that only keeps what is done to it, with a worker the test speaks for. */
+async function viewer() {
+  const nodes = new Map();
+  const node = (name) => {
+    if (!nodes.has(name)) {
+      const hears = {};
+      nodes.set(name, {
+        hears, dataset: {}, style: {}, value: "0", classList: { add() {}, remove() {} },
+        setAttribute() {}, scrollIntoView() {},
+        addEventListener: (type, hear) => (hears[type] = hear),
+      });
+    }
+    return nodes.get(name);
+  };
+  const asked = [];
+  let answer;
+  Object.assign(globalThis, {
+    document: { getElementById: node, querySelector: node, querySelectorAll: () => [], documentElement: {}, baseURI: "http://x/" },
+    location: { search: "?lang=es", pathname: "/" },
+    localStorage: { getItem: () => null, setItem() {} },
+    history: { replaceState() {} },
+    matchMedia: () => ({ matches: true }),
+    Worker: class {
+      postMessage(request) { asked.push(request); }
+      addEventListener(type, hear) { if (type === "message") answer = hear; }
+    },
+  });
+  // The page imports as its bundler reads it: no extensions, and a style sheet.
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier.endsWith(".css")) return { url: "data:text/javascript,", shortCircuit: true };
+      return next(/^\.\/[\w-]+$/.test(specifier) ? `${specifier}.ts` : specifier, context);
+    },
+  });
+  await import("../src/main.ts");
+  hooks.deregister();
+  const click = (id) => node(id).hears.click();
+  const last = (type) => asked.findLast((r) => r.type === type);
+  let open = "demo";
+  /** Everything the page does with one scene: both views, both languages, a point and two dates. */
+  return (manifest) => {
+    open = open === "demo" ? "series" : "demo";
+    click(`example-${open}`);
+    const { id } = last("load");
+    const say = (message) => answer({ data: { id, ...message } });
+    say({ type: "scene", manifest, rangeMm: 40, marginMm: 6 });
+    for (const view of ["mode-mm", "mode-rings"]) click(view);
+    node("map").hears.keydown({ key: "ArrowRight", preventDefault() {} });
+    const { x, y } = last("read");
+    const values = manifest.days?.map((_, i) => i);
+    say({ type: "reading", x, y, reading: { los: 9, sigma: 1, coherence: 0.9, height: 1, velocity: 9, ci95: 1, series: values } });
+    node("from").hears.input();
+    click("lang");
+    click("lang");
+  };
+}
+
+test("the page shows whatever the gate accepts, and reads no field the gate does not look at", async () => {
+  const show = await viewer();
+  const scenes = [["pair", good], ["series", series()], ["filled", filled()], ["observed", real]];
+  const unlooked = new Set();
+  const failures = new Set();
+  let shownScenes = 0;
+  for (const [name, scene] of scenes) {
+    const looked = new Set();
+    assert.equal(refusal(watched(scene, looked)), null, name);
+    const read = new Set();
+    show(watched(scene, read));
+    assert.ok(read.has("title.es") && read.has("title.en"), `${name}: the page was not reached`);
+    for (const field of read) if (!looked.has(field)) unlooked.add(`${name}: ${field}`);
+    for (const path of fields(scene)) {
+      for (const value of [[null], [], ["12345678"], [8], [[]], [[null]], [{}], [true]]) {
+        // As a file would bring it: JSON has no holes in its lists.
+        const mutated = JSON.parse(JSON.stringify(changed(scene, path, ...value)));
+        if (refusal(mutated) !== null) continue;
+        shownScenes++;
+        try {
+          show(mutated);
+        } catch (error) {
+          failures.add(`${name} ${path.join(".")} = ${value.length ? JSON.stringify(value[0]) : "absent"}: ${error.message}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual({ unlooked: [...unlooked], failures: [...failures] }, { unlooked: [], failures: [] });
+  assert.ok(shownScenes > 100, `${shownScenes} scenes shown`);
 });

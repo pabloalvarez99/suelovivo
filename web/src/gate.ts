@@ -32,6 +32,12 @@ export function whole(v: unknown, least: number, most: number): boolean {
 /** A finite number above zero: not text, nothing or `NaN`. */
 const positive = (v: unknown) => Number.isFinite(v) && (v as number) > 0;
 
+/** Words the page can write as they are. */
+const text = (v: unknown) => typeof v === "string" && v !== "";
+
+/** A list of words, maybe none. */
+const texts = (v: unknown) => Array.isArray(v) && v.every(text);
+
 /** A JSON object: not `null`, a list or a bare value. */
 const object = (v: unknown): v is object => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -43,11 +49,14 @@ export function refusal(json: unknown): string | null {
   if (m.version !== 1 && m.version !== 2) return "unknown scene version";
   if (m.kind !== "synthetic" && m.kind !== "observed") return "unknown kind of scene";
   if (!object(m.layers) || !Object.values(m.layers).every(object)) return "the layers of the scene are not objects";
+  // Written under the map whatever the kind of scene: the page breaks on anything else.
+  if (!object(m.title) || !text(m.title.es) || !text(m.title.en)) return "the scene needs a title in both languages";
+  if (!texts(m.dates) || !texts(m.attribution)) return "dates and source must be lists of text";
   if (m.kind === "observed") {
     // PLAN: nothing observed is published without GPS validation and a geologist.
     if (m.validation !== "gps+geologist") return "observed scene without full validation";
     if (!m.layers.los) return "observed scene without displacement and margin";
-    if (!Array.isArray(m.dates) || m.dates.length !== 2 || !Array.isArray(m.attribution) || !m.attribution.length) return "observed scene without dates or source";
+    if (m.dates.length !== 2 || !m.attribution.length) return "observed scene without dates or source";
   }
   const needed =
     m.version === 1
