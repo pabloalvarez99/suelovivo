@@ -153,6 +153,47 @@ test("the list still covers every kind of protection", () => {
 
 const screens = { phone: { width: 360, height: 740, mobile: true }, desktop: { width: 1280, height: 800, mobile: false } };
 
+// Sentences that the demo data never produces: the page is handed a point outside the radar image and a
+// map on which nothing stands, in the answers of its own Worker.
+const NOTHING_MEASURED = `{
+  const change = (data) => {
+    if (data.type === "scene") data.rangeMm = 0;
+    if (data.type === "reading") data.reading.height = NaN;
+  };
+  window.Worker = class extends Worker {
+    set onmessage(hear) { super.onmessage = (event) => (change(event.data), hear(event)); }
+    addEventListener(type, hear, options) {
+      super.addEventListener(type, type === "message" ? (event) => (change(event.data), hear(event)) : hear, options);
+    }
+  };
+}`;
+
+for (const { id, selector, es } of guarded.approved) {
+  test(`${id} reaches the reader letter by letter`, async () => {
+    const built = selector === "#reading" || selector === "#key";
+    const page = await open(screens.phone);
+    if (built) {
+      await page.call("Page.addScriptToEvaluateOnNewDocument", { source: NOTHING_MEASURED });
+      await page.go("?lang=es");
+      await page.until('document.readyState === "complete" && document.querySelector("#map.born") !== null', 600);
+    }
+    await page.speak("es");
+    if (built) {
+      await page.run('document.getElementById("example-series").click()');
+      await page.until('document.getElementById("key").textContent.length > 0 && !document.getElementById("status").textContent');
+      await page.run(`{
+        const map = document.getElementById("map"), box = map.getBoundingClientRect();
+        map.dispatchEvent(new MouseEvent("click", { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }));
+      }`);
+      await page.until('/no se sabe/.test(document.getElementById("reading").textContent)');
+    }
+    const seen = await page.run(`document.querySelector(${JSON.stringify(selector)}).innerText.replace(/\\s+/g, " ")`);
+    assert.ok(seen.includes(es), `${selector} reads "${seen}"`);
+    assert.equal(await page.run(problem(selector, true)), "");
+    await page.close();
+  });
+}
+
 for (const [screen, size] of Object.entries(screens)) {
   for (const lang of ["es", "en"]) {
     test(`warnings and official links: ${screen}, ${lang}`, async () => {
